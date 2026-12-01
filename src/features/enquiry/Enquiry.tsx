@@ -135,7 +135,7 @@ export default function Enquiry() {
 
   return <section className="enquiry-page">
     <header className="enquiry-header"><div><h1>Enquiries</h1><p>Manage candidate enquiries and follow-ups</p></div>
-      <div><button className="enquiry-secondary-btn" type="button" disabled={loading || exporting} onClick={() => void exportExcel()}>{exporting ? 'Exporting…' : 'Export Excel'}</button>
+      <div><button className="enquiry-secondary-btn" type="button" disabled={loading || exporting} onClick={() => void exportExcel()}>{exporting ? 'Exporting…' : 'Export filtered Excel'}</button>
         <button className="enquiry-primary-btn" type="button" onClick={() => navigate('/main/enquiry/add')}>+ Add Enquiry</button></div>
     </header>
     {error && <AutoDismissAlert className="enquiry-alert" message={error}><button type="button" onClick={() => void load()}>Retry</button></AutoDismissAlert>}
@@ -146,7 +146,7 @@ export default function Enquiry() {
       <select aria-label="Filter branch" value={branch} onChange={(event) => setBranch(event.target.value)}><option value="">All Branches</option>{branches.map((name) => <option key={name}>{name}</option>)}</select>
       <label>From <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
       <label>To <input type="date" min={fromDate || undefined} value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
-      <button className="enquiry-secondary-btn" type="button" onClick={() => { setSearch(''); setBranch(''); setFromDate(''); setToDate(''); }}>Clear</button>
+      <button className="enquiry-secondary-btn" type="button" onClick={() => { setSearch(''); setBranch(''); setFromDate(''); setToDate(''); }}>Clear filters</button>
     </div>
     <div className="enquiry-table-card"><div className="enquiry-table-scroll"><table className="enquiry-table">
       <thead><tr><th>ID</th><th>Date</th><th>Candidate</th><th>Email</th><th>Mobile</th><th>Branch</th><th>Qualification</th><th>Enquiry For</th><th>Status</th><th>Action</th></tr></thead>
