@@ -1,3 +1,4 @@
+import { calendarInput, localDateTimeInput, withSavedOption } from '@/core/validation/editValues';
 import { localToday } from '@/core/validation/dateOfBirth';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
@@ -67,6 +68,7 @@ function EnquiryFollowupPage({ enquiryId }: { enquiryId: number }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useAutoDismissMessage();
   const [editingId, setEditingId] = useState(0);
+  const [originalDates, setOriginalDates] = useState<{ followUpDate: string; nextFollowupDate: string } | null>(null);
   const [newFollowupExpanded, setNewFollowupExpanded] = useState(false);
   const [previousFollowupsExpanded, setPreviousFollowupsExpanded] = useState(false);
   const [historyRequested, setHistoryRequested] = useState(false);
@@ -89,6 +91,7 @@ function EnquiryFollowupPage({ enquiryId }: { enquiryId: number }) {
 
   function resetForm() {
     setEditingId(0);
+    setOriginalDates(null);
     setForm(newFollowupForm());
   }
 
@@ -99,15 +102,24 @@ function EnquiryFollowupPage({ enquiryId }: { enquiryId: number }) {
     try {
       const raw = await enquiryFollowupApi.getById(id) as Record<string, unknown>;
       const record = (raw.data ?? raw.result ?? raw) as Record<string, unknown>;
+      const recordId = idOf(record);
+      if (!record || typeof record !== 'object' || Array.isArray(record) ||
+          (recordId && recordId !== id) || Number(record.enquiryId ?? record.enquiry_id ?? enquiryId) !== enquiryId) {
+        setError('Saved follow-up could not be verified.');
+        return;
+      }
+      const savedFollowUp = String(record.followUpDate ?? record.followupDate ?? item.followUpDate ?? item.followupDate ?? '');
+      const savedNext = String(record.nextFollowupDate ?? record.nextFollowUpDate ?? item.nextFollowupDate ?? item.nextFollowUpDate ?? '');
       setEditingId(id);
+      setOriginalDates({ followUpDate: savedFollowUp, nextFollowupDate: savedNext });
       setForm({
-        candidateName: String(record.candidateName ?? enquiry?.candidateName ?? ''),
-        sourceId: Number(record.sourceId ?? record.source_Id ?? 0),
-        followUpDate: String(record.followUpDate ?? localDateTime()).slice(0, 16),
-        followUpBy: String(record.followUpBy ?? ''),
-        description: String(record.description ?? ''),
-        status: String(record.status ?? 'Hot'),
-        nextFollowupDate: String(record.nextFollowupDate ?? '').slice(0, 10),
+        candidateName: String(record.candidateName ?? item.candidateName ?? enquiry?.candidateName ?? ''),
+        sourceId: Number(record.sourceId ?? record.source_Id ?? record.source_id ?? item.sourceId ?? 0),
+        followUpDate: localDateTimeInput(savedFollowUp),
+        followUpBy: String(record.followUpBy ?? item.followUpBy ?? ''),
+        description: String(record.description ?? item.description ?? ''),
+        status: String(record.status ?? item.status ?? ''),
+        nextFollowupDate: calendarInput(savedNext),
       });
       setNewFollowupExpanded(true);
     } catch (requestError: any) {
@@ -117,6 +129,7 @@ function EnquiryFollowupPage({ enquiryId }: { enquiryId: number }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!form.followUpDate || !form.nextFollowupDate || !form.followUpBy.trim()) { setError('Complete the follow-up dates and follow-up by field.'); return; }
     if (!form.description.trim() || !form.status) { setError('Status and description are required.'); return; }
     const selectedSource = sources.find((source) => Number(source.sourceId) === selectedSourceId);
     if (!selectedSource) { setError('Select a valid lead source before saving the enquiry follow-up.'); return; }
@@ -126,9 +139,11 @@ function EnquiryFollowupPage({ enquiryId }: { enquiryId: number }) {
       enquiryId,
       sourceId: selectedSource.sourceId,
       sourceName: selectedSource.sourceName,
-      candidateName: String(enquiry?.candidateName ?? form.candidateName).trim(),
-      followUpDate: new Date(form.followUpDate).toISOString(),
-      nextFollowupDate: form.nextFollowupDate ? new Date(`${form.nextFollowupDate}T00:00:00`).toISOString() : form.followUpDate,
+      candidateName: String(editingId ? form.candidateName : enquiry?.candidateName ?? form.candidateName).trim(),
+      followUpDate: editingId && originalDates && localDateTimeInput(originalDates.followUpDate) === form.followUpDate
+        ? originalDates.followUpDate : new Date(form.followUpDate).toISOString(),
+      nextFollowupDate: editingId && originalDates && calendarInput(originalDates.nextFollowupDate) === form.nextFollowupDate
+        ? originalDates.nextFollowupDate : `${form.nextFollowupDate}T00:00:00`,
     };
     try {
       if (editingId) await enquiryFollowupApi.update(editingId, payload);
@@ -215,11 +230,12 @@ function EnquiryFollowupPage({ enquiryId }: { enquiryId: number }) {
               setForm((previous) => ({ ...previous, sourceId }));
             }}>
               <option value="">{sourcesLoading ? 'Loading sources…' : 'Select Source'}</option>
+              {editingId > 0 && selectedSourceId > 0 && !sources.some(source => Number(source.sourceId) === selectedSourceId) && <option value={selectedSourceId}>Saved source #{selectedSourceId} (unavailable)</option>}
               {sources.map((source) => <option key={source.sourceId} value={source.sourceId}>{source.sourceName}</option>)}
             </select></label>
             <label>Followup By *<input required value={form.followUpBy} onChange={(e) => setForm({ ...form, followUpBy: e.target.value })} /></label>
             <label>Followup Date *<input type="date" required value={form.followUpDate.slice(0,10)} onChange={(e) => setForm({ ...form, followUpDate: e.target.value + 'T' + (form.followUpDate.slice(11,16) || '09:00') })} /></label>
-            <label>Status *<select required value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{['Hot','Warm','Cold'].map((status) => <option key={status}>{status}</option>)}</select></label>
+            <label>Status *<select required value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{withSavedOption(['Hot','Warm','Cold'], form.status).map((status) => <option key={status}>{status}</option>)}</select></label>
             <label>Next Followup Date *<input type="date" required value={form.nextFollowupDate} onChange={(e) => setForm({ ...form, nextFollowupDate: e.target.value })} /></label>
             <label className="enquiry-followup-description">Description *<textarea required rows={5} placeholder="Enter followup description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
           </div>
