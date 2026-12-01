@@ -30,8 +30,8 @@ export const courseApi = {
       feesAmount: course?.feesAmount == null && course?.fees_Amount == null && course?.fees == null
         ? null : Number(course?.feesAmount ?? course?.fees_Amount ?? course?.fees),
       feesChangeDate: course?.feesChangeDate ?? course?.fees_Change_Date ?? null,
-      installmentPercentage: course?.installmentPercentage == null
-        ? null : Number(course.installmentPercentage),
+      installmentPercentage: course?.installmentPercentage == null && course?.installment_Percentage == null && course?.installment_percentage == null
+        ? null : Number(course?.installmentPercentage ?? course?.installment_Percentage ?? course?.installment_percentage),
     })).filter((course: TrainingCourseRecord) => course.courseId > 0);
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(courses)); } catch (error) {
       console.warn('Could not cache training courses:', error);
