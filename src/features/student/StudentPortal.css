@@ -1271,3 +1271,69 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-batch-attendance-badge.is
   opacity: .55;
   cursor: not-allowed;
 }
+
+/* Recorded lectures are scoped to the assigned batch card in the student portal. */
+.ciit-student-public-shell .sp-batch-playlist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--ciit-border, #dce6f2);
+  border-radius: 10px;
+  background: var(--ciit-surface, #fff);
+}
+.ciit-student-public-shell .sp-batch-playlist-info {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ciit-student-public-shell .sp-batch-playlist-info h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 5px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.ciit-student-public-shell .sp-batch-playlist-info h4 i {
+  color: #dc2626;
+  font-size: 17px;
+}
+.ciit-student-public-shell .sp-batch-playlist-info .sp-batch-playlist-title {
+  color: var(--ciit-text, #25364d);
+  font-weight: 650;
+}
+.ciit-student-public-shell .sp-batch-playlist-info .sp-batch-playlist-key {
+  font-size: 12px;
+}
+.ciit-student-public-shell .sp-batch-playlist-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 9px 13px;
+  border-radius: 9px;
+  color: #fff;
+  background: #c81e1e;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ciit-student-public-shell .sp-batch-playlist-link:hover {
+  color: #fff;
+  background: #a91515;
+  text-decoration: none;
+}
+.ciit-student-public-shell .sp-batch-playlist-link:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .ciit-student-public-shell .sp-batch-playlist-link {
+    width: 100%;
+  }
+}

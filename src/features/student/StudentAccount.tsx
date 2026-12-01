@@ -16,6 +16,7 @@ import { studentBatchApi } from '@/api/batchApi';
 import { loadStudentPhoto, removeStudentPhoto, saveStudentPhoto } from './studentPhotoStorage';
 import StudentDashboard from './StudentDashboard';
 import StudentBatchAttendance from './StudentBatchAttendance';
+import { readBatchPlaylist } from './studentBatchPlaylist';
 import '@/layouts/MainLayout.css';
 import './StudentPortal.css';
 
@@ -723,6 +724,7 @@ export default function StudentAccount() {
                       Number(readField(studentRecord, 'studentId', 'student_Id', 'student_id', 'StudentId')) === studentId &&
                       Number.isSafeInteger(batchId) && batchId > 0;
                     const registrationIds = [...ownedRegistrationIds];
+                    const playlist = canViewAttendance ? readBatchPlaylist(details) : null;
                     return <article className="sp-entry" key={batchKey}>
                       <h3>{display(readField(details, 'batchName', 'batch_Name', 'batch_name', 'BatchName'))}</h3>
                       <p>Time: {display(readField(details, 'batchTime', 'batch_Time', 'batch_time'))}</p>
@@ -731,6 +733,24 @@ export default function StudentAccount() {
                       {start !== null && <p>Start date: {formatStudentDate(start)}</p>}
                       {end !== null && <p>End date: {formatStudentDate(end)}</p>}
                       {status !== null && <p>Status: {display(status)}</p>}
+                      {playlist && (
+                        <div className="sp-batch-playlist">
+                          <div className="sp-batch-playlist-info">
+                            <h4><i className="bi bi-youtube" aria-hidden="true" /> Recorded Lectures</h4>
+                            {playlist.title && <p className="sp-batch-playlist-title">{playlist.title}</p>}
+                            {playlist.key && <p className="sp-batch-playlist-key">Playlist key: {playlist.key}</p>}
+                            {!playlist.title && !playlist.key && <p>No YouTube playlist is available for this batch yet.</p>}
+                            {playlist.title && !playlist.key && <p>The playlist link has not been shared yet.</p>}
+                            {playlist.key && !playlist.url && <p>The saved playlist key is invalid. Please contact your institute.</p>}
+                          </div>
+                          {playlist.url && (
+                            <a className="sp-batch-playlist-link" href={playlist.url} target="_blank" rel="noopener noreferrer">
+                              <i className="bi bi-play-circle-fill" aria-hidden="true" /> Watch on YouTube
+                              <i className="bi bi-box-arrow-up-right" aria-hidden="true" />
+                            </a>
+                          )}
+                        </div>
+                      )}
                       {!canViewAttendance && <p className="sp-muted">Attendance is unavailable because the batch ID could not be verified.</p>}
                       {canViewAttendance && (
                         <div className="sp-batch-attendance">
