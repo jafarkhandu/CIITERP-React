@@ -96,6 +96,23 @@ export default function FunctionManagement() {
 
   const [storageError, setStorageError] = useAutoDismissMessage();
 
+  function confirmBulk(action: 'enable' | 'disable' | 'reset') {
+    const affected = action === 'disable'
+      ? rows.filter(row => !row.custom && row.id !== PERMISSIONS.DASHBOARD_VIEW && row.id !== PERMISSIONS.FUNCTION_MANAGEMENT_VIEW && permissionService.isFunctionEnabled(row.id)).length
+      : rows.length - enabledCount;
+    const description = action === 'disable'
+      ? 'Disable built-in functions (Dashboard and Function Management stay available).'
+      : action === 'reset' ? 'Reset function availability to enabled defaults.' : 'Enable all functions.';
+    if (!window.confirm(`${description} ${affected} listed functions will change. Applies only to this browser, not backend permissions. Continue?`)) return;
+    try {
+      if (action === 'disable') permissionService.disableAll();
+      else if (action === 'reset') permissionService.resetDefaults();
+      else permissionService.enableAll();
+    } catch {
+      setStorageError('Could not save function availability. Check browser storage.');
+    }
+  }
+
   function persistCustomRows(next: FunctionRow[]): boolean {
     try {
       localStorage.setItem(CUSTOM_FUNCTIONS_KEY, JSON.stringify(next));
@@ -136,9 +153,11 @@ export default function FunctionManagement() {
     <div className="fm-toolbar"><input aria-label="Search functions" placeholder="Search function, ID or description" value={search} onChange={(event) => setSearch(event.target.value)} />
       <select aria-label="Filter module" value={moduleFilter} onChange={(event) => setModuleFilter(event.target.value)}>{modules.map((item) => <option key={item}>{item}</option>)}</select>
       <select aria-label="Filter status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option><option>Enabled</option><option>Disabled</option></select>
-      <div><button type="button" onClick={() => permissionService.enableAll()}>Enable All</button><button type="button" onClick={() => permissionService.disableAll()}>Disable All</button><button type="button" onClick={() => permissionService.resetDefaults()}>Reset Defaults</button></div>
     </div>
-    <div className="fm-notice"><strong>Safe feature control</strong><span>Feature availability is stored in this browser. Backend authorization must still be enforced by the server.</span></div>
+    <div className="fm-toolbar" role="group" aria-label="Browser-local bulk actions">
+      <div className="flex-grow-1 flex-column"><strong>Bulk actions · This browser only</strong><span className="small text-muted">These affect local function availability, not server authorization.</span></div>
+      <div><button type="button" onClick={() => confirmBulk('enable')}>Enable All</button><button type="button" onClick={() => confirmBulk('disable')}>Disable All</button><button type="button" onClick={() => confirmBulk('reset')}>Reset Defaults</button></div>
+    </div>
     {storageError && <p className="fm-error" role="alert">{storageError}</p>}
     <div className="fm-table-card"><div className="fm-table-scroll"><table><thead><tr><th>Function</th><th>Module</th><th>Status</th><th>Action</th></tr></thead><tbody>
       {filtered.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.id}</small><p>{row.description}</p></td><td>{row.module}</td><td><span className={`fm-status ${permissionService.isFunctionEnabled(row.id) ? 'enabled' : 'disabled'}`}>{permissionService.isFunctionEnabled(row.id) ? 'Enabled' : 'Disabled'}</span></td>
