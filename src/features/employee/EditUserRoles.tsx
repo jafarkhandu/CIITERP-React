@@ -15,6 +15,7 @@ export default function EditUserRoles() {
   const [original, setOriginal] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [rolesVerified, setRolesVerified] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useAutoDismissMessage();
   const [success, setSuccess] = useAutoDismissMessage();
@@ -22,6 +23,10 @@ export default function EditUserRoles() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      setLoading(true);
+      setRolesVerified(false);
+      setSelected([]);
+      setOriginal([]);
       if (!userId) { setError('User ID not found.'); setLoading(false); return; }
       try {
         const [allRoles, currentRoles] = await Promise.all([
@@ -31,15 +36,21 @@ export default function EditUserRoles() {
         setRoles(allRoles);
         const selectedIds = currentRoles.map((role: any) => {
           if (typeof role === 'string') {
-            return allRoles.find((item) => item.roleName.toLowerCase() === role.toLowerCase())?.roleId;
+            return allRoles.find((item) => item.roleId === role || item.roleName.toLowerCase() === role.trim().toLowerCase())?.roleId;
           }
-          const id = role?.roleId ?? role?.id;
+          const id = role?.roleId ?? role?.role_Id ?? role?.role_id ?? role?.id;
           if (id !== undefined && id !== null) return String(id);
           const name = role?.roleName ?? role?.name;
           return name ? allRoles.find((item) => item.roleName.toLowerCase() === String(name).toLowerCase())?.roleId : undefined;
-        }).filter((id): id is string => Boolean(id));
-        setOriginal(selectedIds);
-        setSelected(selectedIds);
+        });
+        if (selectedIds.some(id => !id || !allRoles.some(role => role.roleId === id))) {
+          setError('Some saved roles could not be matched. Refresh or contact your administrator before editing.');
+          return;
+        }
+        const verifiedIds = [...new Set(selectedIds.filter((id): id is string => Boolean(id)))];
+        setOriginal(verifiedIds);
+        setSelected(verifiedIds);
+        setRolesVerified(true);
       } catch (requestError: any) {
         if (!cancelled) setError(apiErrorMessage(requestError, 'Unable to load user roles.'));
       } finally {
@@ -63,7 +74,7 @@ export default function EditUserRoles() {
   }
 
   async function save() {
-    if (saving || !hasChanges) return;
+    if (saving || !rolesVerified || !hasChanges) return;
     setSaving(true); setError(''); setSuccess('');
     try {
       const additions = selected.filter((id) => !original.includes(id));
@@ -97,7 +108,7 @@ export default function EditUserRoles() {
         </div>
         <div className="employee-role-list">
           {visibleRoles.map((role) => <label key={role.roleId}>
-            <input type="checkbox" checked={selected.includes(role.roleId)} onChange={() => toggle(role.roleId)} />
+            <input type="checkbox" checked={selected.includes(role.roleId)} disabled={!rolesVerified || saving} onChange={() => toggle(role.roleId)} />
             <span>{role.roleName}</span>
           </label>)}
           {visibleRoles.length === 0 && <p>No matching roles.</p>}
@@ -111,7 +122,7 @@ export default function EditUserRoles() {
         </div>
         <footer className="employee-role-footer">
           <button className="employee-secondary-btn" type="button" disabled={saving} onClick={() => navigate('/main/user')}>Cancel</button>
-          <button className="employee-primary-btn" type="button" disabled={saving || !hasChanges} onClick={() => void save()}>
+          <button className="employee-primary-btn" type="button" disabled={saving || !rolesVerified || !hasChanges} onClick={() => void save()}>
             {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </footer>
