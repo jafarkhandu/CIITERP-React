@@ -52,6 +52,7 @@ export default function Lead() {
   const [sources, setSources] = useState<LeadSourceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [loadingSources, setLoadingSources] = useState(true);
   const [sourceError, setSourceError] = useState('');
   const loadVersion = useRef(0);
@@ -85,6 +86,7 @@ export default function Lead() {
   const loadData = useCallback(async () => {
     const version = ++loadVersion.current;
     setLoading(true);
+    setLoadError('');
     setLoadingSources(true);
     setSourceError('');
     setError('');
@@ -111,7 +113,7 @@ export default function Lead() {
       }
     } catch (requestError) {
       if (version === loadVersion.current) {
-        setError(apiErrorMessage(requestError, 'Unable to load leads. Please retry.'));
+        setLoadError(apiErrorMessage(requestError, 'Unable to load leads. Please retry.'));
       }
     } finally {
       if (version === loadVersion.current) setLoading(false);
@@ -259,15 +261,16 @@ export default function Lead() {
     <header className="lead-page-header"><div><h1>Leads</h1><p>Manage and track your leads</p></div>
       <div className="lead-header-actions">
         {canExport && <div className="lead-export-wrap">
-          <button className="lead-secondary-btn" type="button" disabled={loading || exporting} aria-expanded={showExport} onClick={() => setShowExport((value) => !value)}>{exporting ? 'Exporting…' : 'Export filtered ▾'}</button>
+          <button className="lead-secondary-btn" type="button" disabled={loading || Boolean(loadError) || exporting} aria-expanded={showExport} onClick={() => setShowExport((value) => !value)}>{exporting ? 'Exporting…' : 'Export filtered ▾'}</button>
           {showExport && <div className="lead-export-menu">
-            <button type="button" disabled={loading || loadingSources || exporting} onClick={() => void runExport('excel')}>Export Excel</button>
-            <button type="button" disabled={loading || exporting} onClick={() => void runExport('pdf')}>Export PDF</button>
+            <button type="button" disabled={loading || Boolean(loadError) || loadingSources || exporting} onClick={() => void runExport('excel')}>Export Excel</button>
+            <button type="button" disabled={loading || Boolean(loadError) || exporting} onClick={() => void runExport('pdf')}>Export PDF</button>
           </div>}
         </div>}
         {canCreate && <button className="lead-primary-btn" type="button" onClick={openCreate}>+ Add Lead</button>}
       </div>
     </header>
+    {loadError && <div className="lead-alert" role="alert">{loadError} <button type="button" onClick={() => void loadData()}>Retry</button></div>}
     {error && <AutoDismissAlert className="lead-alert" message={error}><button type="button" onClick={() => void loadData()}>Retry</button></AutoDismissAlert>}
     {sourceError && <div className="lead-alert" role="alert">{sourceError} <button type="button" disabled={loadingSources || saving} onClick={() => void loadData()}>Retry</button></div>}
     {exportError && <div className="lead-alert" role="alert">{exportError}</div>}
@@ -278,16 +281,16 @@ export default function Lead() {
       <select aria-label="Filter training type" value={trainingType} onChange={(event) => setTrainingType(event.target.value)}><option value="">All Training Types</option><option>Online</option><option>Offline</option></select>
       <button className="lead-secondary-btn" type="button" onClick={clearFilters}>Clear filters</button>
     </div>
-    <div className="lead-date-filters"><label>From <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label><label>To <input type="date" min={dateFrom || undefined} value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label><span role="status">Matching leads: <strong>{hasLoaded ? visibleLeads.length : '—'}</strong>{loading ? ' · Updating…' : error && hasLoaded ? ' · Last loaded' : ''}</span></div>
+    <div className="lead-date-filters"><label>From <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label><label>To <input type="date" min={dateFrom || undefined} value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label><span role="status">Matching leads: <strong>{hasLoaded ? visibleLeads.length : '—'}</strong>{loading ? ' · Updating…' : loadError && hasLoaded ? ' · Last loaded' : ''}</span></div>
     <div className="lead-table-card"><div className="lead-table-scroll"><table className="lead-table">
       <thead><tr><th>#</th><th>ID</th><th>Candidate Name</th><th>Email</th><th>Mobile</th><th>Training</th><th>Status</th><th>Lead Date</th><th>Action</th></tr></thead>
       <tbody>{loading && !hasLoaded ? <tr><td colSpan={9} className="lead-empty">Loading leads...</td></tr> :
-        pageRows.map((lead, index) => <tr key={lead.leadId}><td>{pagination.firstRow + index}</td><td>{lead.leadId}</td><td className="lead-candidate">{lead.candidateName}</td><td>{lead.emailAddress}</td><td>{lead.mobileNumber}</td><td>{lead.trainingType}</td><td><span className={`lead-status ${lead.status.toLowerCase().replace(/\s+/g, '-')}`}>{lead.status}</span></td><td>{formatDate(lead.leadDate)}</td><td><RowActionsMenu label={`Actions for lead ${lead.leadId}`} disabled={saving || loading || Boolean(error)} actions={tab === 'deleted' ? (canRestore ? [{ label: 'Restore', onSelect: () => void restoreLead(lead) }] : []) : [
+        pageRows.map((lead, index) => <tr key={lead.leadId}><td>{pagination.firstRow + index}</td><td>{lead.leadId}</td><td className="lead-candidate">{lead.candidateName}</td><td>{lead.emailAddress}</td><td>{lead.mobileNumber}</td><td>{lead.trainingType}</td><td><span className={`lead-status ${lead.status.toLowerCase().replace(/\s+/g, '-')}`}>{lead.status}</span></td><td>{formatDate(lead.leadDate)}</td><td><RowActionsMenu label={`Actions for lead ${lead.leadId}`} disabled={saving || loading || Boolean(loadError)} actions={tab === 'deleted' ? (canRestore ? [{ label: 'Restore', onSelect: () => void restoreLead(lead) }] : []) : [
             ...(canFollowup ? [{ label: 'Follow-up', onSelect: () => navigate(`/main/lead/followup/${lead.leadId}`) }] : []),
             ...(canUpdate ? [{ label: 'Edit', onSelect: () => void openEdit(lead) }] : []),
             ...(canDelete ? [{ label: 'Delete', danger: true, onSelect: () => void removeLead(lead) }] : []),
           ]} /></td></tr>)}
-        {!loading && visibleLeads.length === 0 && <tr><td colSpan={9} className="lead-empty">{error ? 'Could not load leads. Retry above.' : leads.some(lead => Boolean(lead.deletedAt) === (tab === 'deleted')) ? 'No leads match your filters. Clear filters to try again.' : 'No leads in this view yet.'}</td></tr>}
+        {!loading && visibleLeads.length === 0 && <tr><td colSpan={9} className="lead-empty">{loadError ? 'Could not load leads. Retry above.' : leads.some(lead => Boolean(lead.deletedAt) === (tab === 'deleted')) ? 'No leads match your filters. Clear filters to try again.' : 'No leads in this view yet.'}</td></tr>}
       </tbody>
     </table></div>
       {hasLoaded && <TablePagination {...pagination} label="leads" />}
