@@ -973,3 +973,15 @@ html[data-theme="dark"] .ciit-shell-sidebar .ciit-role-trigger.has-active-menu >
 .ciit-portal-topbar-picker select{max-width:230px;min-width:130px;border:0;border-radius:8px;padding:7px 9px;background:rgba(255,255,255,.95);color:#173b69;font:inherit;cursor:pointer}
 .ciit-portal-topbar-picker select:focus-visible{outline:3px solid #b9dcff;outline-offset:2px}
 @media(max-width:700px){.ciit-portal-topbar-picker{padding:5px;gap:0}.ciit-portal-topbar-picker>span{display:none}.ciit-portal-topbar-picker select{max-width:135px;min-width:90px;font-size:11px}}
+
+/* Payment lookup uses a compact, workspace-width-aware grid. */
+.ciit-payments-compact .ciit-payment-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.ciit-payments-compact .ciit-payment-filter-grid > div { min-width: 0; }
+.ciit-payments-compact .ciit-payment-filter-grid input,
+.ciit-payments-compact .ciit-payment-filter-grid select { width: 100%; min-width: 0; }
+.ciit-payments-compact .ciit-page-heading { gap: 8px; }
