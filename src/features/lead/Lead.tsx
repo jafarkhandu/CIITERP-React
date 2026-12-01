@@ -51,6 +51,7 @@ export default function Lead() {
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [sources, setSources] = useState<LeadSourceRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [loadingSources, setLoadingSources] = useState(true);
   const [sourceError, setSourceError] = useState('');
   const loadVersion = useRef(0);
@@ -104,10 +105,12 @@ export default function Lead() {
 
     try {
       const data = await leadApi.getAll();
-      if (version === loadVersion.current) setLeads(data.map(normalizeLead));
+      if (version === loadVersion.current) {
+        setLeads(data.map(normalizeLead));
+        setHasLoaded(true);
+      }
     } catch (requestError) {
       if (version === loadVersion.current) {
-        setLeads([]);
         setError(apiErrorMessage(requestError, 'Unable to load leads. Please retry.'));
       }
     } finally {
@@ -212,7 +215,7 @@ export default function Lead() {
 
   async function exportExcel() {
     const { writeExcelFile } = await import('@/core/exportExcel');
-    const rows = filtered.map((lead, index) => ({
+    const rows = visibleLeads.map((lead, index) => ({
       'Sr. No.': index + 1, ID: lead.leadId, 'Candidate Name': lead.candidateName,
       Email: lead.emailAddress, Mobile: lead.mobileNumber, 'Training Type': lead.trainingType,
       Status: lead.status, 'Lead Date': formatDate(lead.leadDate),
@@ -226,11 +229,11 @@ export default function Lead() {
     const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
     const document = new jsPDF('l', 'mm', 'a4');
     document.setFontSize(16); document.text('Lead Report', 14, 15);
-    document.setFontSize(9); document.text(`Total Leads: ${filtered.length}`, 14, 22);
+    document.setFontSize(9); document.text(`Total Leads: ${visibleLeads.length}`, 14, 22);
     autoTable(document, {
       startY: 28,
       head: [['#', 'ID', 'Candidate', 'Email', 'Mobile', 'Training', 'Status', 'Lead Date', 'Source']],
-      body: filtered.map((lead, index) => [
+      body: visibleLeads.map((lead, index) => [
         index + 1, lead.leadId, lead.candidateName, lead.emailAddress, lead.mobileNumber,
         lead.trainingType, lead.status, formatDate(lead.leadDate), lead.sourceName || '',
       ]),
@@ -256,7 +259,7 @@ export default function Lead() {
     <header className="lead-page-header"><div><h1>Leads</h1><p>Manage and track your leads</p></div>
       <div className="lead-header-actions">
         {canExport && <div className="lead-export-wrap">
-          <button className="lead-secondary-btn" type="button" disabled={loading || exporting} onClick={() => setShowExport((value) => !value)}>{exporting ? 'Exporting…' : 'Export ▾'}</button>
+          <button className="lead-secondary-btn" type="button" disabled={loading || exporting} aria-expanded={showExport} onClick={() => setShowExport((value) => !value)}>{exporting ? 'Exporting…' : 'Export filtered ▾'}</button>
           {showExport && <div className="lead-export-menu">
             <button type="button" disabled={loading || loadingSources || exporting} onClick={() => void runExport('excel')}>Export Excel</button>
             <button type="button" disabled={loading || exporting} onClick={() => void runExport('pdf')}>Export PDF</button>
@@ -273,21 +276,21 @@ export default function Lead() {
       <input aria-label="Search leads" placeholder="Search name, email or mobile" value={search} onChange={(event) => setSearch(event.target.value)} />
       <select aria-label="Filter lead status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All Status</option>{STATUS_OPTIONS.map((item) => <option key={item}>{item}</option>)}</select>
       <select aria-label="Filter training type" value={trainingType} onChange={(event) => setTrainingType(event.target.value)}><option value="">All Training Types</option><option>Online</option><option>Offline</option></select>
-      <button className="lead-secondary-btn" type="button" onClick={clearFilters}>Clear</button>
+      <button className="lead-secondary-btn" type="button" onClick={clearFilters}>Clear filters</button>
     </div>
-    <div className="lead-date-filters"><label>From <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label><label>To <input type="date" min={dateFrom || undefined} value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label><span>Total Leads: <strong>{filtered.length}</strong></span></div>
+    <div className="lead-date-filters"><label>From <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label><label>To <input type="date" min={dateFrom || undefined} value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label><span role="status">Matching leads: <strong>{hasLoaded ? visibleLeads.length : '—'}</strong>{loading ? ' · Updating…' : error && hasLoaded ? ' · Last loaded' : ''}</span></div>
     <div className="lead-table-card"><div className="lead-table-scroll"><table className="lead-table">
       <thead><tr><th>#</th><th>ID</th><th>Candidate Name</th><th>Email</th><th>Mobile</th><th>Training</th><th>Status</th><th>Lead Date</th><th>Action</th></tr></thead>
-      <tbody>{loading ? <tr><td colSpan={9} className="lead-empty">Loading leads...</td></tr> :
-        pageRows.map((lead, index) => <tr key={lead.leadId}><td>{pagination.firstRow + index}</td><td>{lead.leadId}</td><td className="lead-candidate">{lead.candidateName}</td><td>{lead.emailAddress}</td><td>{lead.mobileNumber}</td><td>{lead.trainingType}</td><td><span className={`lead-status ${lead.status.toLowerCase().replace(/\s+/g, '-')}`}>{lead.status}</span></td><td>{formatDate(lead.leadDate)}</td><td><RowActionsMenu label={`Actions for lead ${lead.leadId}`} disabled={saving} actions={tab === 'deleted' ? (canRestore ? [{ label: 'Restore', onSelect: () => void restoreLead(lead) }] : []) : [
+      <tbody>{loading && !hasLoaded ? <tr><td colSpan={9} className="lead-empty">Loading leads...</td></tr> :
+        pageRows.map((lead, index) => <tr key={lead.leadId}><td>{pagination.firstRow + index}</td><td>{lead.leadId}</td><td className="lead-candidate">{lead.candidateName}</td><td>{lead.emailAddress}</td><td>{lead.mobileNumber}</td><td>{lead.trainingType}</td><td><span className={`lead-status ${lead.status.toLowerCase().replace(/\s+/g, '-')}`}>{lead.status}</span></td><td>{formatDate(lead.leadDate)}</td><td><RowActionsMenu label={`Actions for lead ${lead.leadId}`} disabled={saving || loading || Boolean(error)} actions={tab === 'deleted' ? (canRestore ? [{ label: 'Restore', onSelect: () => void restoreLead(lead) }] : []) : [
             ...(canFollowup ? [{ label: 'Follow-up', onSelect: () => navigate(`/main/lead/followup/${lead.leadId}`) }] : []),
             ...(canUpdate ? [{ label: 'Edit', onSelect: () => void openEdit(lead) }] : []),
             ...(canDelete ? [{ label: 'Delete', danger: true, onSelect: () => void removeLead(lead) }] : []),
           ]} /></td></tr>)}
-        {!loading && visibleLeads.length === 0 && <tr><td colSpan={9} className="lead-empty">No leads found.</td></tr>}
+        {!loading && visibleLeads.length === 0 && <tr><td colSpan={9} className="lead-empty">{error ? 'Could not load leads. Retry above.' : leads.some(lead => Boolean(lead.deletedAt) === (tab === 'deleted')) ? 'No leads match your filters. Clear filters to try again.' : 'No leads in this view yet.'}</td></tr>}
       </tbody>
     </table></div>
-      {!loading && <TablePagination {...pagination} label="leads" />}
+      {hasLoaded && <TablePagination {...pagination} label="leads" />}
     </div>
 
     {showForm && createPortal(<div className="lead-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShowForm(false); }}>
