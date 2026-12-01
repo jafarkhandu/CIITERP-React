@@ -118,7 +118,7 @@ export default function Enquiry() {
     setExportError('');
     try {
       const { writeExcelFile } = await import('@/core/exportExcel');
-      const rows = filtered.map((item) => ({
+      const rows = visibleEnquiries.map((item) => ({
         'Enquiry ID': item.enquiryId, 'Enquiry Date': formatDate(item.enquiryDate),
         'Candidate Name': item.candidateName, Gender: item.gender, Email: item.emailAddress,
         Mobile: item.mobileNumber, Branch: item.branchName, Qualification: item.qualification,
@@ -148,6 +148,7 @@ export default function Enquiry() {
       <label>To <input type="date" min={fromDate || undefined} value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
       <button className="enquiry-secondary-btn" type="button" onClick={() => { setSearch(''); setBranch(''); setFromDate(''); setToDate(''); }}>Clear filters</button>
     </div>
+    <p className="enquiry-count" role="status">{loading ? 'Loading enquiries…' : error ? 'Enquiry results may be unavailable' : `${visibleEnquiries.length} matching enquiries`}</p>
     <div className="enquiry-table-card"><div className="enquiry-table-scroll"><table className="enquiry-table">
       <thead><tr><th>ID</th><th>Date</th><th>Candidate</th><th>Email</th><th>Mobile</th><th>Branch</th><th>Qualification</th><th>Enquiry For</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>{loading ? <tr><td colSpan={10} className="enquiry-empty">Loading enquiries...</td></tr> :
@@ -168,6 +169,5 @@ export default function Enquiry() {
     </table></div>
       {!loading && <TablePagination {...pagination} label="enquiries" />}
     </div>
-    {!loading && pagination.pages === 1 && <p className="enquiry-count">Showing {visibleEnquiries.length} enquiries</p>}
   </section>;
 }
