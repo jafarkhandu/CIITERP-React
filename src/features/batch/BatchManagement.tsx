@@ -1,3 +1,4 @@
+import { parseBatchTime } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
@@ -357,15 +358,14 @@ export default function BatchManagement() {
     try {
       const raw = await batchApi.getById(row.batchId) as Row;
       const record = raw?.data ?? raw?.result ?? raw;
-      const batchTime = String(read(record, 'batch_time', 'batchTime') ?? '09:00 AM - 11:00 AM');
-      const timeParts = batchTime.split(/\\s*-\\s*/);
-      const to24 = (v: string) => {
-        const match = v.trim().match(/(\\d{1,2}):(\\d{2})\\s*(AM|PM)/i);
-        if (!match) return '09:00';
-        let hour = Number(match[1]) % 12;
-        if (match[3].toUpperCase() === 'PM') hour += 12;
-        return `${String(hour).padStart(2, '0')}:${match[2]}`;
-      };
+      const recordId = idOf(record);
+      if (!record || typeof record !== 'object' || Array.isArray(record) ||
+          (recordId && recordId !== row.batchId) || !read(record, 'batch_name', 'batchName')) {
+        setError('Saved batch could not be verified. Refresh and try again.');
+        return;
+      }
+      const batchTime = String(read(record, 'batch_time', 'batchTime', 'BatchTime') ?? read(row, 'batch_time', 'batchTime', 'BatchTime') ?? '');
+      const [savedStart, savedEnd] = parseBatchTime(batchTime);
       setEditingBatchId(row.batchId);
       setForm({
         batch_name: String(read(record, 'batch_name', 'batchName') ?? ''),
@@ -378,7 +378,8 @@ export default function BatchManagement() {
         playlist_title: String(read(record, 'playlist_title', 'playlistTitle') ?? ''),
         playlist_key: String(read(record, 'playlist_key', 'playlistKey') ?? ''),
       });
-      setStartTime(to24(timeParts[0] ?? '09:00 AM')); setEndTime(to24(timeParts[1] ?? '11:00 AM'));
+      setStartTime(savedStart);
+      setEndTime(savedEnd);
       setShowCreate(true);
     } catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to load batch for editing.')); }
     finally { setSaving(false); }
@@ -396,10 +397,12 @@ export default function BatchManagement() {
     if (end < start || (end.getTime() === start.getTime() && endHour * 60 + endMinute <= startHour * 60 + startMinute)) {
       setError('End date/time must be later than start date/time.'); return;
     }
+    const [savedStart, savedEnd] = parseBatchTime(form.batch_time);
+    const timingUnchanged = editingBatchId > 0 && savedStart === startTime && savedEnd === endTime;
     const payload: CreateBatchRequest = {
       ...form, batch_name: form.batch_name.trim(), topic_id: Number(form.topic_id), employee_id: Number(form.employee_id),
       branch_id: Number(form.branch_id), start_date: batchDatePayload(form.start_date), end_date: batchDatePayload(form.end_date),
-      batch_time: `${time12(startTime)} - ${time12(endTime)}`, playlist_title: form.playlist_title.trim(), playlist_key: form.playlist_key.trim(),
+      batch_time: timingUnchanged ? form.batch_time : `${time12(startTime)} - ${time12(endTime)}`, playlist_title: form.playlist_title.trim(), playlist_key: form.playlist_key.trim(),
     };
     const previousBatch = editingBatchId
       ? batches.find((batch) => batch.batchId === editingBatchId)
@@ -728,7 +731,7 @@ export default function BatchManagement() {
     const id = Number(read(row, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0);
     if (!id) return;
     setEditingScheduleId(id);
-    setScheduleEdit({ ...row, actual_date: dateInput(read(row, 'actual_date', 'actualDate')), status: String(read(row, 'status') ?? '') });
+    setScheduleEdit({ ...row, actual_date: read(row, 'actual_date', 'actualDate') ?? null, status: String(read(row, 'status') ?? '') });
   }
   async function submitScheduleEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setError('');
@@ -772,7 +775,12 @@ export default function BatchManagement() {
     if (!row) return;
     setSaving(true); setError('');
     try {
-      await batchScheduleAttendanceApi.update(editingSessionId, { ...row, attendance_date: new Date(`${sessionEditDate}T00:00:00`).toISOString() });
+      const originalDate = read(row, 'attendance_date', 'attendanceDate');
+      await batchScheduleAttendanceApi.update(editingSessionId, {
+        ...row,
+        attendance_date: dateInput(originalDate) === sessionEditDate
+          ? originalDate : localMidnightIso(sessionEditDate),
+      });
       setEditingSessionId(0);
       if (scheduleBatch) await viewSchedule(scheduleBatch);
     } catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to update attendance session.')); }
@@ -853,7 +861,7 @@ export default function BatchManagement() {
         ]} /></td></tr>)}
         {!schedules.length && <tr><td colSpan={7} className="batch-empty">No schedule entries found.</td></tr>}
       </tbody></table></div>}
-      {editingScheduleId > 0 && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setEditingScheduleId(0)}><form onSubmit={submitScheduleEdit} className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="schedule-edit-title" onMouseDown={(event) => event.stopPropagation()}><header><h2 id="schedule-edit-title">Update Schedule</h2><button type="button" aria-label="Close schedule editor" onClick={() => setEditingScheduleId(0)}>×</button></header><div className="batch-form-grid"><label>Actual Date<input type="date" value={String(scheduleEdit.actual_date ?? '')} onChange={(e) => setScheduleEdit({ ...scheduleEdit, actual_date: e.target.value ? localMidnightIso(e.target.value) : null })}/></label><label>Status<input value={String(scheduleEdit.status ?? '')} onChange={(e) => setScheduleEdit({ ...scheduleEdit, status: e.target.value })}/></label></div><footer><button type="button" className="batch-secondary" onClick={() => setEditingScheduleId(0)}>Cancel</button><button type="submit" className="batch-primary" disabled={saving}>Update</button></footer></form></div>, document.body)}
+      {editingScheduleId > 0 && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setEditingScheduleId(0)}><form onSubmit={submitScheduleEdit} className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="schedule-edit-title" onMouseDown={(event) => event.stopPropagation()}><header><h2 id="schedule-edit-title">Update Schedule</h2><button type="button" aria-label="Close schedule editor" onClick={() => setEditingScheduleId(0)}>×</button></header><div className="batch-form-grid"><label>Actual Date<input type="date" value={dateInput(scheduleEdit.actual_date)} onChange={(e) => setScheduleEdit({ ...scheduleEdit, actual_date: e.target.value ? batchDatePayload(e.target.value) : null })}/></label><label>Status<input value={String(scheduleEdit.status ?? '')} onChange={(e) => setScheduleEdit({ ...scheduleEdit, status: e.target.value })}/></label></div><footer><button type="button" className="batch-secondary" onClick={() => setEditingScheduleId(0)}>Cancel</button><button type="submit" className="batch-primary" disabled={saving}>Update</button></footer></form></div>, document.body)}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'students' && <>
       <div className="batch-table-heading batch-schedule-section-heading"><div><h2>Assigned Students</h2><p>Students currently assigned to this batch</p></div><span className="batch-count">{roster.length} students</span></div>
       <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>#</th><th>Student</th><th>Registration ID</th><th>Action</th></tr></thead><tbody>{roster.map((student, index) => <tr key={student.batchStudentId}><td>{index + 1}</td><td>{student.studentName}</td><td>{student.registrationId}</td><td><RowActionsMenu label={`Actions for ${student.studentName}`} disabled={saving} actions={[
@@ -1016,11 +1024,13 @@ export default function BatchManagement() {
     {showCreate && createPortal(<div className="batch-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShowCreate(false); }}><section className="batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-form-title"><header><h2 id="batch-form-title">{editingBatchId ? 'Edit Batch' : 'New Batch'}</h2><button type="button" aria-label="Close batch form" disabled={saving} onClick={() => setShowCreate(false)}>×</button></header><form onSubmit={submitBatch}>
       {loadingOptions && <p role="status">Loading topics, trainers and branches…</p>}
       {optionError && <AutoDismissAlert className="batch-error" message={optionError}><button type="button" onClick={loadBatchOptions}>Retry</button></AutoDismissAlert>}
+      {error && <div className="batch-error" role="alert">{error}</div>}
+      {editingBatchId > 0 && (!startTime || !endTime) && <p role="status">Saved timing could not be read ({form.batch_time || 'not available'}). Enter the correct time before updating.</p>}
       <div className="batch-form-grid">
       <label>Batch Name *<input required value={form.batch_name} onChange={(e) => setForm({ ...form, batch_name: e.target.value })}/></label>
-      <label>Topic *<select required disabled={loadingOptions} value={form.topic_id} onChange={(e) => setForm({ ...form, topic_id: Number(e.target.value) })}><option value={0}>Select Topic</option>{topics.map((item) => { const topicId = Number(read(item, 'topic_id', 'topicId', 'id') ?? 0); return <option key={topicId} value={topicId}>{String(read(item, 'topic_name', 'topicName', 'name') ?? 'Topic')}</option>; })}</select></label>
-      <label>Trainer *<select required disabled={loadingOptions} value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: Number(e.target.value) })}><option value={0}>Select Trainer</option>{employees.map((item) => { const employeeId = Number(read(item, 'employee_id', 'employeeId', 'id') ?? 0); return <option key={employeeId} value={employeeId}>{String(read(item, 'employee_name', 'employeeName', 'name') ?? 'Employee')}</option>; })}</select></label>
-      <label>Branch *<select required disabled={loadingOptions} value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: Number(e.target.value) })}><option value={0}>Select Branch</option>{branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>Topic *<select required disabled={loadingOptions} value={form.topic_id} onChange={(e) => setForm({ ...form, topic_id: Number(e.target.value) })}><option value={0}>Select Topic</option>{editingBatchId > 0 && form.topic_id > 0 && !topics.some(item => Number(read(item, 'topic_id', 'topicId', 'id') ?? 0) === form.topic_id) && <option value={form.topic_id}>Saved Topic #{form.topic_id} (unavailable)</option>}{topics.map((item) => { const topicId = Number(read(item, 'topic_id', 'topicId', 'id') ?? 0); return <option key={topicId} value={topicId}>{String(read(item, 'topic_name', 'topicName', 'name') ?? 'Topic')}</option>; })}</select></label>
+      <label>Trainer *<select required disabled={loadingOptions} value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: Number(e.target.value) })}><option value={0}>Select Trainer</option>{editingBatchId > 0 && form.employee_id > 0 && !employees.some(item => Number(read(item, 'employee_id', 'employeeId', 'id') ?? 0) === form.employee_id) && <option value={form.employee_id}>Saved Trainer #{form.employee_id} (unavailable)</option>}{employees.map((item) => { const employeeId = Number(read(item, 'employee_id', 'employeeId', 'id') ?? 0); return <option key={employeeId} value={employeeId}>{String(read(item, 'employee_name', 'employeeName', 'name') ?? 'Employee')}</option>; })}</select></label>
+      <label>Branch *<select required disabled={loadingOptions} value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: Number(e.target.value) })}><option value={0}>Select Branch</option>{editingBatchId > 0 && form.branch_id > 0 && !branches.some(item => item.id === form.branch_id) && <option value={form.branch_id}>Saved Branch #{form.branch_id} (unavailable)</option>}{branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Start Date *<input type="date" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })}/></label><label>End Date *<input type="date" min={form.start_date || undefined} required value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })}/></label>
       <label>Start Time *<input type="time" required value={startTime} onChange={(e) => setStartTime(e.target.value)}/></label><label>End Time *<input type="time" required value={endTime} onChange={(e) => setEndTime(e.target.value)}/></label>
       <label>Playlist Title<input value={form.playlist_title} onChange={(e) => setForm({ ...form, playlist_title: e.target.value })}/></label><label>Playlist Key<input value={form.playlist_key} onChange={(e) => setForm({ ...form, playlist_key: e.target.value })}/></label>
