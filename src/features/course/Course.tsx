@@ -128,6 +128,8 @@ export default function Course() {
     {success && <div className="course-alert success" role="status">{success}</div>}
     <div className="course-toolbar"><input aria-label="Search courses" placeholder="Search course name..." value={search} onChange={(event) => setSearch(event.target.value)} />
       <label><input type="checkbox" checked={showDeleted} onChange={(event) => setShowDeleted(event.target.checked)} /> Show deleted courses</label>
+      <button type="button" className="course-secondary-btn" onClick={() => { setSearch(''); setShowDeleted(false); }}>Clear filters</button>
+      <span role="status" className="small text-muted">{loading ? 'Loading courses…' : `${filtered.length} matching courses`}</span>
       <span>{filtered.length} courses</span></div>
     <div className="course-table-card"><div className="course-table-scroll"><table className="course-table">
       <thead><tr><th>#</th><th>Course Name</th><th>Fees Amount</th><th>Fees Change Date</th><th>Installment %</th><th>Action</th></tr></thead>
