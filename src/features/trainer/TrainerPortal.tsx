@@ -271,7 +271,7 @@ export default function TrainerPortal() {
   const errors = [directory.error, batchResult.error, users.error].filter(Boolean);
   const missingOwners = batchResult.status === 'ready' && batchResult.rows.some(row => !removed(row) && !employeeId(row));
   return <main className="trainer-workspace tp-workspace">
-    <div className="tp-toolbar"><p className="tp-note">Read-only trainer overview</p>
+    <div className="tp-toolbar"><div><h1 className="h4 mb-1">Trainer Portal</h1><p className="tp-note">Read-only trainer overview · Select a trainer in the top bar.</p></div>
       <button type="button" className="btn btn-outline-primary" disabled={loading} onClick={() => setRefresh(value => value + 1)}>
         <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" />Refresh
       </button>
@@ -282,6 +282,7 @@ export default function TrainerPortal() {
       <i className="bi bi-person-video3" aria-hidden="true" />
       <h2>{loading ? 'Loading trainers…' : trainers.length ? 'Select a trainer above' : 'No verified trainers available'}</h2>
       <p>{loading ? 'Loading employee and batch information.' : 'Only confirmed trainer roles or employees with a batch assignment can be shown.'}</p>
+      {!loading && trainers.length > 0 && <button type="button" className="btn btn-outline-primary" onClick={() => document.getElementById('ciit-trainer-selector')?.focus()}>Go to trainer selector</button>}
     </section> : <TrainerOverview key={trainer.employeeId} trainer={trainer} batches={selectedBatches}
       batchResult={batchResult} attendanceAllowed={attendanceAllowed} />}
   </main>;
