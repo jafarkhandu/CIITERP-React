@@ -48,3 +48,23 @@ export function parseBatchTime(value: unknown): [string, string] {
 export function withSavedOption(options: readonly string[], value: string): string[] {
   return value && !options.includes(value) ? [...options, value] : [...options];
 }
+
+/**
+ * Attendance sessions are institute calendar dates (India), not UTC instants.
+ * Older Group Leader submissions stored IST midnight as 18:30 UTC on the
+ * preceding day. IIS may serialize that legacy timestamp without its zone.
+ */
+export function attendanceCalendarDate(value: unknown): string {
+  const day = calendarInput(value);
+  if (!day || typeof value !== 'string') return day;
+  const timestamp = value.trim().replace(' ', 'T');
+  const hasZone = /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp);
+  const legacyMidnight = /T18:30:00(?:\.0+)?$/i.test(timestamp);
+  if (!hasZone && !legacyMidnight) return day;
+
+  const date = new Date(legacyMidnight ? timestamp + 'Z' : timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  // India has a fixed UTC+05:30 offset. Do not depend on browser timezone.
+  return new Date(date.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+}
+

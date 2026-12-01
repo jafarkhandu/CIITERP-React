@@ -1,3 +1,5 @@
+import { attendanceCalendarDate } from '@/core/validation/editValues';
+
 type Row = Record<string, unknown>;
 
 export interface StudentAttendanceEntry {
@@ -12,7 +14,8 @@ const studentKeys = ['studentId', 'student_Id', 'student_id', 'StudentId'];
 const registrationKeys = ['registrationId', 'registration_Id', 'registration_id', 'RegistrationId', 'studentRegistrationId', 'student_registration_id'];
 const batchKeys = ['batchId', 'batch_Id', 'batch_id', 'BatchId'];
 const sessionKeys = ['sessionId', 'session_id', 'scheduleAttendanceId', 'schedule_attendance_id', 'batchScheduleAttendanceId', 'batch_schedule_attendance_id', 'batchScheduleId', 'batch_schedule_id'];
-const dateKeys = ['attendanceDate', 'attendance_date', 'attendance_Date', 'sessionDate', 'session_date', 'date', 'actualDate', 'actual_date', 'expectedDate', 'expected_date'];
+const dateKeys = ['attendanceDate', 'attendance_date', 'attendance_Date', 'sessionDate', 'session_date', 'date', 'actualDate', 'actual_date'];
+const expectedDateKeys = ['expectedDate', 'expected_date'];
 const topicKeys = ['contentName', 'content_name', 'topicName', 'topic_name', 'topic', 'sessionName', 'session_name', 'content'];
 const statusKeys = ['isPresent', 'is_present', 'IsPresent', 'present', 'attendanceStatus', 'attendance_status', 'status'];
 const childKeys = ['data', 'result', 'attendance', 'attendanceRecords', 'attendance_records', 'attendanceDetails', 'attendanceList', 'sessions', 'records', 'items', '$values', 'list'];
@@ -79,7 +82,9 @@ export function normalizeStudentAttendance(
       return;
     }
     const session = scalar(read(row, sessionKeys));
-    const date = scalar(read(row, dateKeys));
+    const actualDate = scalar(read(row, dateKeys));
+    const rawDate = actualDate || scalar(read(row, expectedDateKeys));
+    const date = actualDate ? attendanceCalendarDate(actualDate) || actualDate : rawDate;
     const topic = scalar(read(row, topicKeys));
     const status = read(row, statusKeys);
     // The student endpoint returns a batch summary with its lecture rows.
@@ -103,7 +108,7 @@ export function normalizeStudentAttendance(
     const attendanceId = scalar(read(row, ['attendanceId', 'attendance_id']));
     const key = lectureIndex !== undefined
       ? attendanceId ? 'attendance-' + attendanceId : 'lecture-' + path
-      : session ? 'session-' + session : 'date-' + date + '-' + topic;
+      : session ? 'session-' + session : 'date-' + rawDate + '-' + topic;
     const entry: StudentAttendanceEntry = {
       key,
       session: session || (lectureIndex !== undefined ? String(lectureIndex + 1) : ''),

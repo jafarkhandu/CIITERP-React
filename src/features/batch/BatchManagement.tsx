@@ -1,4 +1,4 @@
-import { parseBatchTime } from '@/core/validation/editValues';
+import { attendanceCalendarDate, calendarInput, parseBatchTime } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
@@ -41,9 +41,9 @@ const formatBatchDate = (value: unknown): string => {
   const [year, month, day] = date.split('-');
   return `${day}/${month}/${year}`;
 };
-const localMidnightIso = (value: string) => {
-  const [year, month, day] = value.split('-').map(Number);
-  return new Date(year, month - 1, day, 0, 0, 0, 0).toISOString();
+const formatAttendanceDate = (value: unknown): string => {
+  const date = attendanceCalendarDate(value);
+  return date ? date.split('-').reverse().join('/') : '—';
 };
 const time12 = (value: string) => {
   const [hour, minute] = value.split(':').map(Number);
@@ -70,25 +70,6 @@ function attendanceStatusValue(value: unknown): boolean | null {
 }
 
 const attendancePresent = (row: Row) => attendanceStatusValue(read(row, 'is_present', 'isPresent')) === true;
-
-/** Distinguish local calendar dates from the UTC midnight payload used by this form. */
-function attendanceCalendarDate(value: unknown, utcMidnight: string): string {
-  const normalized = String(value ?? '').trim().replace(' ', 'T');
-  if (!/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(normalized)) return '';
-  if (!normalized.includes('T')) return normalized;
-  const explicitZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized);
-  const storedUtcMidnight = normalized.slice(11, 19) === utcMidnight.slice(11, 19);
-  if (explicitZone || storedUtcMidnight) {
-    const date = new Date(explicitZone ? normalized : normalized + 'Z');
-    if (Number.isNaN(date.getTime())) return '';
-    return [
-      String(date.getFullYear()).padStart(4, '0'),
-      String(date.getMonth() + 1).padStart(2, '0'),
-      String(date.getDate()).padStart(2, '0'),
-    ].join('-');
-  }
-  return normalized.slice(0, 10);
-}
 
 function groupAttendanceRecords(records: Row[]): [number, Row[]][] {
   const groups = new Map<number, Row[]>();
@@ -645,13 +626,13 @@ export default function BatchManagement() {
   async function saveAttendance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (attendanceSaveLock.current || saving) return;
-    if (!attendanceScheduleId || !attendanceDate || !attendanceStudents.length) {
+    if (!attendanceScheduleId || calendarInput(attendanceDate) !== attendanceDate || !attendanceDate || !attendanceStudents.length) {
       setError('Select a schedule and date; batch must have assigned students.'); return;
     }
     attendanceSaveLock.current = true;
     setSaving(true); setError('');
     try {
-      const attendanceIso = localMidnightIso(attendanceDate);
+      const attendancePayloadDate = batchDatePayload(attendanceDate);
       const findSessions = async () => {
         const rows = await batchScheduleAttendanceApi.getAll(true);
         return rows.filter((item) => {
@@ -660,7 +641,7 @@ export default function BatchManagement() {
             throw new Error('Attendance session list contains an unverified schedule ID.');
           }
           if (scheduleId !== attendanceScheduleId) return false;
-          const date = attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'), attendanceIso);
+          const date = attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'));
           if (!date) throw new Error('An existing attendance session date could not be verified.');
           return date === attendanceDate;
         });
@@ -676,7 +657,7 @@ export default function BatchManagement() {
         throw new Error('Existing attendance session could not be verified. Review attendance sessions before saving.');
       }
       if (!existing.length) {
-        const created = await batchScheduleAttendanceApi.create({ batch_schedule_id: attendanceScheduleId, attendance_date: attendanceIso }) as any;
+        const created = await batchScheduleAttendanceApi.create({ batch_schedule_id: attendanceScheduleId, attendance_date: attendancePayloadDate }) as any;
         sessionId = getSessionId(created?.data ?? created?.result ?? created ?? {});
         if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
           const createdSessions = await findSessions();
@@ -770,16 +751,14 @@ export default function BatchManagement() {
 
   async function submitSessionEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editingSessionId || !sessionEditDate) return;
+    if (!editingSessionId || !sessionEditDate || calendarInput(sessionEditDate) !== sessionEditDate) return;
     const row = attendanceSessions.find((item) => Number(read(item, 'schedule_attendance_id', 'scheduleAttendanceId', 'id') ?? 0) === editingSessionId);
     if (!row) return;
     setSaving(true); setError('');
     try {
-      const originalDate = read(row, 'attendance_date', 'attendanceDate');
       await batchScheduleAttendanceApi.update(editingSessionId, {
         ...row,
-        attendance_date: dateInput(originalDate) === sessionEditDate
-          ? originalDate : localMidnightIso(sessionEditDate),
+        attendance_date: batchDatePayload(sessionEditDate),
       });
       setEditingSessionId(0);
       if (scheduleBatch) await viewSchedule(scheduleBatch);
@@ -870,10 +849,10 @@ export default function BatchManagement() {
       </>}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'sessions' && <>
       <div className="batch-table-heading batch-schedule-section-heading"><div><h2>Attendance Sessions</h2><p>Attendance session records for this batch</p></div><span className="batch-count">{attendanceSessions.length} sessions</span></div>
-      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>Session ID</th><th>Schedule ID</th><th>Attendance Date</th><th>Actions</th></tr></thead><tbody>{attendanceSessions.map((item, index) => { const sessionId = Number(read(item, 'schedule_attendance_id', 'scheduleAttendanceId', 'batch_schedule_attendance_id', 'id') ?? 0); const isDeleted = deleted(item); return <tr key={sessionId || index}><td>{sessionId}</td><td>{Number(read(item, 'batch_schedule_id', 'batchScheduleId') ?? 0)}</td><td>{formatDate(read(item, 'attendance_date', 'attendanceDate'))}</td><td><RowActionsMenu label={`Actions for attendance session ${sessionId}`} disabled={saving} actions={isDeleted ? [
+      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>Session ID</th><th>Schedule ID</th><th>Attendance Date</th><th>Actions</th></tr></thead><tbody>{attendanceSessions.map((item, index) => { const sessionId = Number(read(item, 'schedule_attendance_id', 'scheduleAttendanceId', 'batch_schedule_attendance_id', 'id') ?? 0); const isDeleted = deleted(item); return <tr key={sessionId || index}><td>{sessionId}</td><td>{Number(read(item, 'batch_schedule_id', 'batchScheduleId') ?? 0)}</td><td>{formatAttendanceDate(read(item, 'attendance_date', 'attendanceDate'))}</td><td><RowActionsMenu label={`Actions for attendance session ${sessionId}`} disabled={saving} actions={isDeleted ? [
           { label: 'Restore session', onSelect: () => void restoreSession(item) },
         ] : [
-          { label: 'Edit session', onSelect: () => { setEditingSessionId(sessionId); setSessionEditDate(dateInput(read(item, 'attendance_date', 'attendanceDate'))); } },
+          { label: 'Edit session', onSelect: () => { setEditingSessionId(sessionId); setSessionEditDate(attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'))); } },
           { label: 'Delete session', danger: true, onSelect: () => void removeSession(item) },
         ]} /></td></tr>; })}{!attendanceSessions.length && <tr><td colSpan={4} className="batch-empty">No attendance sessions found.</td></tr>}</tbody></table></div>
       </>}
