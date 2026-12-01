@@ -37,7 +37,9 @@ export const directoryApi = {
   },
 
   async getUserRoles(userId: string): Promise<any[]> {
-    const response = await http.post(`${API_ENDPOINTS.userRole}/get-user-roles`, { userId });
+    const response = await http.get(`${API_ENDPOINTS.userRole}/get-user-roles/${encodeURIComponent(userId)}`, {
+      headers: { 'Cache-Control': 'no-cache' },
+    });
     return extractArray(response.data);
   },
 
