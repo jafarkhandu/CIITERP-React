@@ -41,7 +41,7 @@ function pruneGetCache(now: number): void {
 }
 
 function withShortGetCache(config: SessionRequestConfig, accessToken: string): InternalAxiosRequestConfig {
-  if (config.method?.toLowerCase() !== 'get') return config;
+  if (config.method?.toLowerCase() !== 'get' || config.headers.get('Cache-Control') === 'no-cache') return config;
 
   const ttl = lookupUrls.has(config.url ?? '') ? LOOKUP_CACHE_TTL_MS : GET_CACHE_TTL_MS;
   const cacheKey = JSON.stringify([

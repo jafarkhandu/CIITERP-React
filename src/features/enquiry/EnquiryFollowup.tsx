@@ -1,3 +1,4 @@
+import { localToday } from '@/core/validation/dateOfBirth';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -45,7 +46,7 @@ function mergeFollowups(scoped: Record<string, unknown>[], additional: Record<st
 function newFollowupForm() {
   return {
     candidateName: '', sourceId: null as number | null, followUpDate: localDateTime(),
-    followUpBy: '', description: '', status: 'Hot', nextFollowupDate: new Date().toISOString().slice(0, 10),
+    followUpBy: '', description: '', status: 'Hot', nextFollowupDate: localToday(),
   };
 }
 

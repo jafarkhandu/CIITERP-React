@@ -52,6 +52,7 @@ export default function Lead() {
   const [sources, setSources] = useState<LeadSourceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingSources, setLoadingSources] = useState(true);
+  const [sourceError, setSourceError] = useState('');
   const loadVersion = useRef(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -84,6 +85,7 @@ export default function Lead() {
     const version = ++loadVersion.current;
     setLoading(true);
     setLoadingSources(true);
+    setSourceError('');
     setError('');
 
     void leadApi.getSources().then((data) => {
@@ -91,8 +93,11 @@ export default function Lead() {
         setSources(data.filter((source) => source.flag === 1 && source.deletedAt == null)
           .sort((a, b) => a.sourceName.localeCompare(b.sourceName)));
       }
-    }).catch(() => {
-      if (version === loadVersion.current) setSources([]);
+    }).catch((cause: unknown) => {
+      if (version === loadVersion.current) {
+        setSources([]);
+        setSourceError(apiErrorMessage(cause, 'Unable to load lead sources. Please retry.'));
+      }
     }).finally(() => {
       if (version === loadVersion.current) setLoadingSources(false);
     });
@@ -176,6 +181,7 @@ export default function Lead() {
   async function createLead(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loadingSources) return;
+    if (sourceError) { setFormError(sourceError); return; }
     setFormError('');
     const source = sources.find((item) => Number(item.sourceId) === Number(form.sourceId));
     if (!source) { setFormError('Select a valid lead source.'); return; }
@@ -260,6 +266,7 @@ export default function Lead() {
       </div>
     </header>
     {error && <AutoDismissAlert className="lead-alert" message={error}><button type="button" onClick={() => void loadData()}>Retry</button></AutoDismissAlert>}
+    {sourceError && <div className="lead-alert" role="alert">{sourceError} <button type="button" disabled={loadingSources || saving} onClick={() => void loadData()}>Retry</button></div>}
     {exportError && <div className="lead-alert" role="alert">{exportError}</div>}
     <div className="lead-tabs"><button type="button" className={tab === 'active' ? 'active' : ''} onClick={() => setTab('active')}>Active Leads</button><button type="button" className={tab === 'deleted' ? 'active' : ''} onClick={() => setTab('deleted')}>Deleted Leads</button></div>
     <div className="lead-filters">
@@ -293,11 +300,12 @@ export default function Lead() {
           <label>Training Type *<select value={form.trainingType} onChange={(event) => setForm({ ...form, trainingType: event.target.value })}><option>Online</option><option>Offline</option></select></label>
           <label>Lead Date<input type="date" value={form.leadDate} disabled /></label>
           <label>Status *<select required value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>{STATUS_OPTIONS.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label>Lead Source *<select required disabled={loadingSources} value={form.sourceId} onChange={(event) => setForm({ ...form, sourceId: Number(event.target.value) })}><option value={0}>{loadingSources ? 'Loading lead sources…' : 'Select Lead Source'}</option>{sources.map((source) => <option value={source.sourceId} key={source.sourceId}>{source.sourceName}</option>)}</select></label>
+          <label>Lead Source *<select required disabled={loadingSources || Boolean(sourceError)} value={form.sourceId} onChange={(event) => setForm({ ...form, sourceId: Number(event.target.value) })}><option value={0}>{loadingSources ? 'Loading lead sources…' : 'Select Lead Source'}</option>{sources.map((source) => <option value={source.sourceId} key={source.sourceId}>{source.sourceName}</option>)}</select></label>
           <label className="lead-full-field">Description<textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
         </div>
+        {sourceError && <div className="lead-alert" role="alert">{sourceError} <button type="button" disabled={loadingSources || saving} onClick={() => void loadData()}>Retry sources</button></div>}
         {formError && <div className="lead-alert" role="alert">{formError}</div>}
-        <footer><button className="lead-secondary-btn" type="button" disabled={saving} onClick={() => setShowForm(false)}>Cancel</button><button className="lead-primary-btn" type="submit" disabled={saving || loadingSources}>{saving ? 'Saving...' : editingLeadId ? 'Update Lead' : 'Save Lead'}</button></footer></form>
+        <footer><button className="lead-secondary-btn" type="button" disabled={saving} onClick={() => setShowForm(false)}>Cancel</button><button className="lead-primary-btn" type="submit" disabled={saving || loadingSources || Boolean(sourceError)}>{saving ? 'Saving...' : editingLeadId ? 'Update Lead' : 'Save Lead'}</button></footer></form>
       </section>
     </div>, document.body)}
   </section>;

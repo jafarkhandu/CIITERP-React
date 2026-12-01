@@ -168,8 +168,13 @@ export default function Reports() {
 
   const latestEnquiryFollowups = useMemo(() => {
     const latest = new Map<string, FollowupRow>();
-    filteredEnquiryFollowups.forEach((row) => {
-      const key = text(row.candidateName || 'Unknown').trim().toLowerCase();
+    filteredEnquiryFollowups.forEach((row, index) => {
+      const raw = row as unknown as Record<string, unknown>;
+      const enquiryId = Number(row.enquiryId ?? raw.enquiry_id ?? raw.enquiry_Id ?? raw.EnquiryId ?? 0);
+      // Missing IDs must not merge unrelated people with the same name.
+      const key = Number.isSafeInteger(enquiryId) && enquiryId > 0
+        ? 'enquiry-' + enquiryId
+        : 'unidentified-' + index;
       const old = latest.get(key);
       if (!old || (parseDate(row.followUpDate ?? row.followupDate)?.getTime() ?? 0) > (parseDate(old.followUpDate ?? old.followupDate)?.getTime() ?? 0)) latest.set(key, row);
     });

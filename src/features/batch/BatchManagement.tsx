@@ -18,6 +18,7 @@ import { directoryApi, type BranchOption } from '@/api/directoryApi';
 import { emailAddressFrom, sendUniqueAutomaticEmails } from '@/core/notifications/automaticEmail';
 import { emailApi } from '@/api/emailApi';
 import { studentApi } from '@/api/studentApi';
+import { localToday } from '@/core/validation/dateOfBirth';
 import './BatchManagement.css';
 
 type Row = Record<string, any>;
@@ -47,7 +48,37 @@ const attendanceName = (row: Row): string => {
   const lastName = String(read(row, 'lastName', 'last_name', 'last_Name') ?? '').trim();
   return name || [firstName, lastName].filter(Boolean).join(' ');
 };
-const attendancePresent = (row: Row) => Number(read(row, 'is_present', 'isPresent') ?? 0) === 1 || read(row, 'is_present', 'isPresent') === true;
+function attendanceStatusValue(value: unknown): boolean | null {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0) return false;
+  if (typeof value === 'string') {
+    const status = value.trim().toLowerCase();
+    if (['true', '1', 'present'].includes(status)) return true;
+    if (['false', '0', 'absent'].includes(status)) return false;
+  }
+  return null;
+}
+
+const attendancePresent = (row: Row) => attendanceStatusValue(read(row, 'is_present', 'isPresent')) === true;
+
+/** Distinguish local calendar dates from the UTC midnight payload used by this form. */
+function attendanceCalendarDate(value: unknown, utcMidnight: string): string {
+  const normalized = String(value ?? '').trim().replace(' ', 'T');
+  if (!/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(normalized)) return '';
+  if (!normalized.includes('T')) return normalized;
+  const explicitZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized);
+  const storedUtcMidnight = normalized.slice(11, 19) === utcMidnight.slice(11, 19);
+  if (explicitZone || storedUtcMidnight) {
+    const date = new Date(explicitZone ? normalized : normalized + 'Z');
+    if (Number.isNaN(date.getTime())) return '';
+    return [
+      String(date.getFullYear()).padStart(4, '0'),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+  }
+  return normalized.slice(0, 10);
+}
 
 function groupAttendanceRecords(records: Row[]): [number, Row[]][] {
   const groups = new Map<number, Row[]>();
@@ -214,8 +245,9 @@ export default function BatchManagement() {
   const [attendanceBatch, setAttendanceBatch] = useState<BatchRow | null>(null);
   const [attendanceScheduleId, setAttendanceScheduleId] = useState(0);
   const [attendanceSchedules, setAttendanceSchedules] = useState<Row[]>([]);
-  const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().slice(0, 10));
+  const [attendanceDate, setAttendanceDate] = useState(localToday);
   const [attendanceStudents, setAttendanceStudents] = useState<StudentRow[]>([]);
+  const attendanceSaveLock = useRef(false);
   const [editingScheduleId, setEditingScheduleId] = useState(0);
   const [scheduleEdit, setScheduleEdit] = useState<Row>({});
 
@@ -580,7 +612,7 @@ export default function BatchManagement() {
   }
 
   async function openAttendance(row: BatchRow) {
-    setAttendanceBatch(row); setAttendanceDate(new Date().toISOString().slice(0, 10)); setAttendanceScheduleId(0); setAttendanceStudents([]);
+    setAttendanceBatch(row); setAttendanceDate(localToday()); setAttendanceScheduleId(0); setAttendanceStudents([]);
     setAttendanceSchedules([]);
     setError(''); setSaving(true);
     try {
@@ -600,33 +632,87 @@ export default function BatchManagement() {
 
   async function saveAttendance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (attendanceSaveLock.current || saving) return;
     if (!attendanceScheduleId || !attendanceDate || !attendanceStudents.length) {
       setError('Select a schedule and date; batch must have assigned students.'); return;
     }
+    attendanceSaveLock.current = true;
     setSaving(true); setError('');
     try {
-      const created = await batchScheduleAttendanceApi.create({ batch_schedule_id: attendanceScheduleId, attendance_date: new Date(`${attendanceDate}T00:00:00`).toISOString() }) as any;
-      let sessionId = Number(read(created?.data ?? created?.result ?? created ?? {}, 'schedule_attendance_id', 'scheduleAttendanceId', 'batch_schedule_attendance_id', 'batchScheduleAttendanceId', 'id') ?? 0);
-      if (!sessionId) {
-        const allSessions = await batchScheduleAttendanceApi.getAll();
-        const match = allSessions.find((item) => Number(read(item, 'batch_schedule_id', 'batchScheduleId') ?? 0) === attendanceScheduleId && String(read(item, 'attendance_date', 'attendanceDate') ?? '').slice(0, 10) === attendanceDate);
-        sessionId = Number(read(match ?? {}, 'schedule_attendance_id', 'scheduleAttendanceId', 'id') ?? 0);
+      const attendanceIso = localMidnightIso(attendanceDate);
+      const findSessions = async () => {
+        const rows = await batchScheduleAttendanceApi.getAll(true);
+        return rows.filter((item) => {
+          const scheduleId = Number(read(item, 'batch_schedule_id', 'batchScheduleId') ?? 0);
+          if (!Number.isSafeInteger(scheduleId) || scheduleId <= 0) {
+            throw new Error('Attendance session list contains an unverified schedule ID.');
+          }
+          if (scheduleId !== attendanceScheduleId) return false;
+          const date = attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'), attendanceIso);
+          if (!date) throw new Error('An existing attendance session date could not be verified.');
+          return date === attendanceDate;
+        });
+      };
+      const getSessionId = (row: Row) => attendanceSessionId(row) || Number(read(row, 'id') ?? 0);
+      const existing = await findSessions();
+      if (existing.length > 1 || existing.some(deleted)) {
+        throw new Error('Multiple or deleted attendance sessions exist for this schedule and date. Review attendance sessions before saving.');
       }
-      if (!sessionId) throw new Error('Attendance session created, but its ID could not be resolved.');
-      const outcomes = await Promise.allSettled(attendanceStudents.map((student) => scheduleAttendanceApi.create({
+
+      let sessionId = existing.length ? getSessionId(existing[0]) : 0;
+      if (existing.length && (!Number.isSafeInteger(sessionId) || sessionId <= 0)) {
+        throw new Error('Existing attendance session could not be verified. Review attendance sessions before saving.');
+      }
+      if (!existing.length) {
+        const created = await batchScheduleAttendanceApi.create({ batch_schedule_id: attendanceScheduleId, attendance_date: attendanceIso }) as any;
+        sessionId = getSessionId(created?.data ?? created?.result ?? created ?? {});
+        if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
+          const createdSessions = await findSessions();
+          if (createdSessions.length !== 1 || deleted(createdSessions[0])) {
+            throw new Error('Attendance session could not be verified. Review attendance sessions before retrying.');
+          }
+          sessionId = getSessionId(createdSessions[0]);
+        }
+      }
+      if (!Number.isSafeInteger(sessionId) || sessionId <= 0) throw new Error('Attendance session ID could not be verified.');
+
+      const savedRows = (await scheduleAttendanceApi.getAll(true)).filter((row) => {
+        const id = attendanceSessionId(row);
+        if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Attendance record list contains an unverified session ID.');
+        return id === sessionId;
+      });
+      if (savedRows.some((row) => !Number.isSafeInteger(attendanceRegistrationId(row)) || attendanceRegistrationId(row) <= 0)) {
+        throw new Error('Existing attendance registration IDs could not be verified.');
+      }
+      if (new Set(attendanceStudents.map((student) => student.registrationId)).size !== attendanceStudents.length) {
+        throw new Error('The batch roster contains duplicate registrations. Review the assigned students before saving.');
+      }
+      const pendingStudents: StudentRow[] = [];
+      for (const student of attendanceStudents) {
+        const matches = savedRows.filter((row) => attendanceRegistrationId(row) === student.registrationId);
+        if (matches.length > 1 || matches.some(deleted)) {
+          throw new Error('Duplicate or deleted attendance entries exist. Review attendance records before saving.');
+        }
+        if (!matches.length) pendingStudents.push(student);
+        else if (attendanceStatusValue(read(matches[0], 'is_present', 'isPresent')) !== student.isPresent) {
+          throw new Error('An existing attendance entry has a different status. Use the attendance records edit action to change it.');
+        }
+      }
+      const outcomes = await Promise.allSettled(pendingStudents.map((student) => scheduleAttendanceApi.create({
         schedule_attendance_id: sessionId, registration_id: student.registrationId, is_present: student.isPresent ? 1 : 0,
       })));
-      const failed = outcomes.filter((item) => item.status === 'rejected').length;
-      if (failed) throw new Error([`Attendance session saved, but ${failed} student attendance entries failed.`, ...new Set(outcomes.flatMap(item => item.status === 'rejected' ? [apiErrorMessage(item.reason, 'Attendance entry failed.')] : []))].join(' '));
+      const newlySaved = pendingStudents.filter((_, index) => outcomes[index].status === 'fulfilled');
       sendUniqueAutomaticEmails(
-        attendanceStudents.filter((student) => !student.isPresent),
+        newlySaved.filter((student) => !student.isPresent),
         'CIIT attendance notification',
         `Your attendance for ${attendanceBatch?.batchName || 'your batch'} on ${attendanceDate} was marked absent. If this is incorrect, please contact CIIT Training Institute.`,
       );
+      const failed = outcomes.filter((item) => item.status === 'rejected').length;
+      if (failed) throw new Error([`Attendance partially saved: ${failed} entries failed. Retry to save only missing entries.`, ...new Set(outcomes.flatMap(item => item.status === 'rejected' ? [apiErrorMessage(item.reason, 'Attendance entry failed.')] : []))].join(' '));
       setSuccess(`Attendance saved. Present: ${attendanceStudents.filter((item) => item.isPresent).length}; absent: ${attendanceStudents.filter((item) => !item.isPresent).length}.`);
       setAttendanceBatch(null);
     } catch (requestError: any) { setError(apiErrorMessage(requestError, requestError instanceof Error && !('response' in requestError) ? requestError.message : 'Unable to save attendance.')); }
-    finally { setSaving(false); }
+    finally { attendanceSaveLock.current = false; setSaving(false); }
   }
 
   async function editSchedule(row: Row) {
@@ -701,7 +787,7 @@ export default function BatchManagement() {
   async function toggleStudentAttendance(row: Row) {
     const id = Number(read(row, 'attendance_id', 'attendanceId', 'id') ?? 0);
     if (!id) { setError('Attendance record ID is unavailable.'); return; }
-    const present = Number(read(row, 'is_present', 'isPresent') ?? 0) === 1 || read(row, 'is_present', 'isPresent') === true;
+    const present = attendancePresent(row);
     setSaving(true); setError('');
     try {
       await scheduleAttendanceApi.update(id, { ...row, is_present: present ? 0 : 1 });
@@ -729,7 +815,7 @@ export default function BatchManagement() {
     <header className="batch-header"><div><div className="batch-eyebrow">GROUP LEADER / BATCH MANAGEMENT</div><h1>Batch Management</h1><p>Manage active batches, students and class schedules.</p></div>
       <div className="batch-header-actions"><button className="batch-secondary" type="button" onClick={() => void (scheduleBatch ? viewSchedule(scheduleBatch) : load())} disabled={saving || (scheduleBatch ? loadingSchedule : loading || loadingCounts)}>↻ Refresh</button><button className="batch-primary" type="button" onClick={openCreate} disabled={saving}>＋ New Batch</button></div>
     </header>
-    {error && <AutoDismissAlert className="batch-error" message={error}><button type="button" onClick={() => void load()}>Retry</button></AutoDismissAlert>}
+    {error && !attendanceBatch && <AutoDismissAlert className="batch-error" message={error}><button type="button" onClick={() => void load()}>Retry</button></AutoDismissAlert>}
     {success && <div className="batch-success" role="status">{success}</div>}
     {scheduleBatch ? <section className="batch-table-card batch-schedule-view">
       <div className="batch-table-heading batch-schedule-heading">
@@ -931,6 +1017,6 @@ export default function BatchManagement() {
       <label>Playlist Title<input value={form.playlist_title} onChange={(e) => setForm({ ...form, playlist_title: e.target.value })}/></label><label>Playlist Key<input value={form.playlist_key} onChange={(e) => setForm({ ...form, playlist_key: e.target.value })}/></label>
     </div><footer><button className="batch-secondary" type="button" disabled={saving} onClick={() => setShowCreate(false)}>Cancel</button><button className="batch-primary" type="submit" disabled={saving || loadingOptions}>{saving ? 'Saving...' : editingBatchId ? 'Update Batch' : 'Create Batch'}</button></footer></form></section></div>, document.body)}
     {studentBatch && createPortal(<div className="batch-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setStudentBatch(null); }}><section className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="batch-students-title"><header><h2 id="batch-students-title">Add Students — {studentBatch.batchName}</h2><button type="button" aria-label="Close add students" disabled={saving} onClick={() => setStudentBatch(null)}>×</button></header><form onSubmit={addSelectedStudents}><input aria-label="Search eligible students" placeholder="Search name, registration, email or mobile" value={registrationSearch} onChange={(e) => setRegistrationSearch(e.target.value)}/><div className="batch-student-selection" style={{ maxHeight: 360, overflow: 'auto', margin: '12px 0' }}><label><input type="checkbox" checked={filteredRegistrations.length > 0 && filteredRegistrations.every((item) => item.selected)} onChange={(e) => setRegistrations((previous) => previous.map((item) => visibleRegistrationIds.has(item.registrationId) ? { ...item, selected: e.target.checked } : item))}/> Select all matching ({filteredRegistrations.length})</label>{registrationPage.pageRows.map((item) => <label key={item.registrationId} style={{ display: 'block', padding: 8 }}><input type="checkbox" checked={item.selected} onChange={(e) => setRegistrations((previous) => previous.map((entry) => entry.registrationId === item.registrationId ? { ...entry, selected: e.target.checked } : entry))}/> {item.studentName} — Reg #{item.registrationId} {String(read(item, 'courseName', 'course_name') ?? '')}</label>)}{!filteredRegistrations.length && <p>{saving ? 'Loading eligible registrations…' : 'No eligible registrations found.'}</p>}</div><TablePagination {...registrationPage.pagination} label="eligible registrations" /><footer><button className="batch-secondary" type="button" disabled={saving} onClick={() => setStudentBatch(null)}>Cancel</button><button className="batch-primary" type="submit" disabled={saving}>{saving ? 'Adding...' : `Add Selected (${registrations.filter((item) => item.selected).length})`}</button></footer></form></section></div>, document.body)}
-    {attendanceBatch && createPortal(<div className="batch-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setAttendanceBatch(null); }}><section className="batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-attendance-title"><header><h2 id="batch-attendance-title">Attendance — {attendanceBatch.batchName}</h2><button type="button" aria-label="Close attendance form" disabled={saving} onClick={() => setAttendanceBatch(null)}>×</button></header><form onSubmit={saveAttendance}><label>Schedule *<select required value={attendanceScheduleId} onChange={(e) => setAttendanceScheduleId(Number(e.target.value))}><option value={0}>Select Schedule</option>{attendanceSchedules.filter((item) => !deleted(item)).map((item) => { const sid = Number(read(item, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0); return <option key={sid} value={sid}>{String(read(item, 'content_name', 'contentName', 'topic_name') ?? 'Content')} — {formatDate(read(item, 'expected_date', 'expectedDate'))}</option>; })}</select></label><label>Attendance Date *<input type="date" required value={attendanceDate} onChange={(e) => setAttendanceDate(e.target.value)}/></label><div style={{ maxHeight: 320, overflow: 'auto', margin: '12px 0' }}>{attendanceStudents.map((student) => <label key={student.registrationId} style={{ display: 'block', padding: 8 }}><input type="checkbox" checked={student.isPresent} onChange={(e) => setAttendanceStudents((previous) => previous.map((item) => item.registrationId === student.registrationId ? { ...item, isPresent: e.target.checked } : item))}/> {student.studentName} (Registration #{student.registrationId})</label>)}</div><footer><button className="batch-secondary" type="button" disabled={saving} onClick={() => setAttendanceBatch(null)}>Cancel</button><button className="batch-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Attendance'}</button></footer></form></section></div>, document.body)}
+    {attendanceBatch && createPortal(<div className="batch-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setAttendanceBatch(null); }}><section className="batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-attendance-title"><header><h2 id="batch-attendance-title">Attendance — {attendanceBatch.batchName}</h2><button type="button" aria-label="Close attendance form" disabled={saving} onClick={() => setAttendanceBatch(null)}>×</button></header><form onSubmit={saveAttendance}><label>Schedule *<select required disabled={saving} value={attendanceScheduleId} onChange={(e) => setAttendanceScheduleId(Number(e.target.value))}><option value={0}>Select Schedule</option>{attendanceSchedules.filter((item) => !deleted(item)).map((item) => { const sid = Number(read(item, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0); return <option key={sid} value={sid}>{String(read(item, 'content_name', 'contentName', 'topic_name') ?? 'Content')} — {formatDate(read(item, 'expected_date', 'expectedDate'))}</option>; })}</select></label><label>Attendance Date *<input type="date" required disabled={saving} value={attendanceDate} onChange={(e) => setAttendanceDate(e.target.value)}/></label><div style={{ maxHeight: 320, overflow: 'auto', margin: '12px 0' }}>{attendanceStudents.map((student) => <label key={student.registrationId} style={{ display: 'block', padding: 8 }}><input type="checkbox" checked={student.isPresent} disabled={saving} onChange={(e) => setAttendanceStudents((previous) => previous.map((item) => item.registrationId === student.registrationId ? { ...item, isPresent: e.target.checked } : item))}/> {student.studentName} (Registration #{student.registrationId})</label>)}</div>{error && <div className="batch-error" role="alert">{error}</div>}<footer><button className="batch-secondary" type="button" disabled={saving} onClick={() => setAttendanceBatch(null)}>Cancel</button><button className="batch-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Attendance'}</button></footer></form></section></div>, document.body)}
   </section>;
 }

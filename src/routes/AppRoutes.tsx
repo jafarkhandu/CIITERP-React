@@ -94,14 +94,14 @@ export default function AppRoutes() {
       <Route path="course-mapping" element={guarded(<CourseMapping />, { roles: ['Developer', 'Super User'], permission: PERMISSIONS.COURSE_VIEW })} />
       <Route path="function-management" element={guarded(<FunctionManagement />, { permission: PERMISSIONS.FUNCTION_MANAGEMENT_VIEW, roles: ['Admin', 'Super User'] })} />
       <Route path="reports" element={guarded(<Reports />, { permission: PERMISSIONS.REPORTS_VIEW, roles: ['Admin', 'Super User'] })} />
-      <Route path="student-registration" element={guarded(<StudentRegistration />)} />
-      <Route path="student-details/:studentId" element={guarded(soon('Student Details', 3))} />
-      <Route path="account/student-registration" element={guarded(<StudentRegistration />)} />
-      <Route path="student-registration/add" element={guarded(<StudentRegistration />)} />
-      <Route path="student-registration/new" element={guarded(<StudentRegistration />)} />
-      <Route path="student-payments" element={guarded(<StudentPayments />)} />
+      <Route path="student-registration" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
+      <Route path="student-details/:studentId" element={guarded(soon('Student Details', 3), { roles: ['Accountant', 'Admin', 'Super User'] })} />
+      <Route path="account/student-registration" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
+      <Route path="student-registration/add" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
+      <Route path="student-registration/new" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
+      <Route path="student-payments" element={guarded(<StudentPayments />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route path="student-portal" element={guarded(<StudentPortal />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
-      <Route path="student-payments/create" element={guarded(<StudentPayments />)} />
+      <Route path="student-payments/create" element={guarded(<StudentPayments />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route index element={<Navigate to="dashboard" replace />} />
     </Route>
     <Route path="/" element={<Navigate to="/login" replace />} />

@@ -6,12 +6,18 @@ import { Link, useParams } from 'react-router-dom';
 import { trainerApi } from '@/api/studentApi';
 import { TablePagination, useTablePage } from '@/components/TablePagination';
 import { emailAddressFrom, sendUniqueAutomaticEmails } from '@/core/notifications/automaticEmail';
+import { localToday } from '@/core/validation/dateOfBirth';
 import './Trainer.css';
 
 type Row = Record<string, unknown>;
 const val = (row: Row, ...keys: string[]) => keys.map((key) => row[key]).find((value) => value !== undefined && value !== null && value !== '');
 const text = (row: Row, ...keys: string[]) => String(val(row, ...keys) ?? '');
 const number = (row: Row, ...keys: string[]) => Number(val(row, ...keys) ?? 0);
+function isPresentValue(value: unknown): boolean {
+  return value === true || value === 1 ||
+    (typeof value === 'string' && ['true', '1', 'present'].includes(value.trim().toLowerCase()));
+}
+
 const initialPending = { details: true, students: true, schedules: true };
 type BatchSource = keyof typeof initialPending;
 
@@ -26,7 +32,7 @@ function TrainerBatch({ batchId }: { batchId: number }) {
   const [schedules, setSchedules] = useState<Row[]>([]);
   const [attendance, setAttendance] = useState<Row[]>([]);
   const [selectedSchedule, setSelectedSchedule] = useState<Row | null>(null);
-  const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().slice(0, 10));
+  const [attendanceDate, setAttendanceDate] = useState(localToday);
   const [studentSearch, setStudentSearch] = useState('');
   const [pending, setPending] = useState(initialPending);
   const [failedSources, setFailedSources] = useState<BatchSource[]>([]);
@@ -83,7 +89,7 @@ function TrainerBatch({ batchId }: { batchId: number }) {
     setSelectedSchedule(schedule); setAttendanceLoading(true); setAttendance([]); setError(''); setSuccess('');
     try {
       const rows = await trainerApi.getAttendanceStudents(id);
-      if (version === attendanceVersion.current) setAttendance(rows.map((row) => ({ ...row, registrationId: number(row, 'registrationId', 'registration_id'), studentName: text(row, 'studentName', 'student_name', 'name') || 'Student', isPresent: Boolean(val(row, 'isPresent', 'is_present')) })));
+      if (version === attendanceVersion.current) setAttendance(rows.map((row) => ({ ...row, registrationId: number(row, 'registrationId', 'registration_id'), studentName: text(row, 'studentName', 'student_name', 'name') || 'Student', isPresent: isPresentValue(val(row, 'isPresent', 'is_present')) })));
     } catch (err) {
       if (version === attendanceVersion.current) {
         console.error('Attendance roster load failed:', err);

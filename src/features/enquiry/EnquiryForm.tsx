@@ -12,7 +12,7 @@ import './Enquiry.css';
 
 type FormState = Omit<EnquiryRecord, 'enquiryId'>;
 const initialForm: FormState = {
-  enquiryDate: new Date().toISOString().slice(0, 10),
+  enquiryDate: '',
   candidateName: '',
   gender: '',
   localAddress: '',
@@ -41,7 +41,7 @@ export default function EnquiryForm() {
 function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
   const navigate = useNavigate();
   const editMode = enquiryId > 0;
-  const [form, setForm] = useState<FormState>(initialForm);
+  const [form, setForm] = useState<FormState>(() => ({ ...initialForm, enquiryDate: localToday() }));
   const branchOptions = useEnquiryOptions(directoryApi.getBranches);
   const qualificationOptions = useEnquiryOptions(enquiryApi.getQualifications);
   const sourceOptions = useEnquiryOptions(getEnquiryLeadSources);

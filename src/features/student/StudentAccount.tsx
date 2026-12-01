@@ -1,7 +1,7 @@
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react';
 import { authService } from '@/core/auth/authService';
 import { useSession } from '@/core/auth/hooks';
 import { readTokenIdentity } from '@/core/auth/tokenIdentity';
@@ -184,10 +184,12 @@ export default function StudentAccount() {
   const photoUploadLock = useRef(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const photoRevision = useRef(0);
+  const cachedPhotoRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
     const revision = ++photoRevision.current;
+    cachedPhotoRef.current = null;
     setProfilePhoto(null);
     setPhotoMessage('');
     setStudentDetails(null);
@@ -199,6 +201,7 @@ export default function StudentAccount() {
         .then(([detailsResult, cachedPhotoResult]) => {
           if (!active) return;
           const localPhoto = cachedPhotoResult.status === 'fulfilled' ? cachedPhotoResult.value : null;
+          if (revision === photoRevision.current) cachedPhotoRef.current = localPhoto;
           if (detailsResult.status === 'fulfilled') {
             const details = ownedRegistrationResponse(detailsResult.value, studentId);
             if (details) {
@@ -218,7 +221,7 @@ export default function StudentAccount() {
         });
     }
 
-    return () => { active = false; };
+    return () => { active = false; photoRevision.current += 1; };
   }, [studentId]);
 
   async function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
@@ -250,6 +253,7 @@ export default function StudentAccount() {
       if (revision !== photoRevision.current) return;
       await studentApi.uploadMyProfilePhoto(file);
       if (revision !== photoRevision.current) return;
+      cachedPhotoRef.current = photo;
       setProfilePhoto(photo);
       await saveStudentPhoto(studentId, photo).catch(() => {
         // The backend upload succeeded; browser cache is only a fallback.
@@ -275,7 +279,15 @@ export default function StudentAccount() {
     }
   }
 
-  function handlePhotoDisplayError() {
+  function handlePhotoDisplayError(event: SyntheticEvent<HTMLImageElement>) {
+    const failedSource = event.currentTarget.getAttribute('src');
+    if (failedSource !== profilePhoto) return;
+    const cached = cachedPhotoRef.current;
+    if (cached && cached !== failedSource) {
+      setProfilePhoto(cached);
+      setPhotoMessage('Server photo is unavailable. Showing your previously saved photo from this browser.');
+      return;
+    }
     setProfilePhoto(null);
     setPhotoMessage('Profile photo could not be displayed. You can upload a new image.');
   }
@@ -286,6 +298,7 @@ export default function StudentAccount() {
     try {
       await removeStudentPhoto(studentId);
       if (revision !== photoRevision.current) return;
+      cachedPhotoRef.current = null;
       setProfilePhoto(profilePhotoSource(studentDetails));
       setPhotoMessage('Local photo cache cleared. Server-uploaded photos are not deleted.');
       if (photoInputRef.current) photoInputRef.current.value = '';

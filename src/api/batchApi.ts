@@ -127,10 +127,34 @@ export const batchScheduleApi = {
   getContents: async () => (await http.get(`${scheduleUrl}/contents`)).data,
 };
 
+/** A malformed lookup must not be treated as an empty list before a write. */
+function verifiedAttendanceRows(value: unknown, depth = 0): Record<string, unknown>[] {
+  if (depth > 6) throw new Error('Attendance lookup returned an unrecognized response.');
+  if (Array.isArray(value)) {
+    if (value.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+      throw new Error('Attendance lookup returned invalid records.');
+    }
+    return value as Record<string, unknown>[];
+  }
+  if (value && typeof value === 'object') {
+    const row = value as Record<string, unknown>;
+    if (row.success === false || row.isSuccess === false) throw new Error('Attendance lookup was unsuccessful.');
+    for (const key of ['data', 'result', 'items', 'records', 'list', 'batches', 'students', 'schedules', 'value', '$values']) {
+      if (row[key] && typeof row[key] === 'object') return verifiedAttendanceRows(row[key], depth + 1);
+    }
+  }
+  throw new Error('Attendance lookup returned an unrecognized response.');
+}
+
+async function getAttendanceRows(url: string, fresh: boolean): Promise<Record<string, unknown>[]> {
+  const { data } = await http.get(url, fresh ? { headers: { 'Cache-Control': 'no-cache' } } : undefined);
+  return fresh ? verifiedAttendanceRows(data) : extractRows(data);
+}
+
 export const batchScheduleAttendanceApi = {
   create: async (body: BatchScheduleAttendanceRequest) =>
     (await http.post(`${scheduleAttendanceUrl}/create`, body)).data,
-  getAll: async () => extractRows((await http.get(`${scheduleAttendanceUrl}/get-all`)).data),
+  getAll: async (fresh = false) => getAttendanceRows(`${scheduleAttendanceUrl}/get-all`, fresh),
   getById: async (id: number) => {
     requirePositiveId(id, 'batchScheduleAttendanceId');
     return (await http.get(`${scheduleAttendanceUrl}/${id}`)).data;
@@ -152,7 +176,7 @@ export const batchScheduleAttendanceApi = {
 
 export const scheduleAttendanceApi = {
   create: async (body: unknown) => (await http.post(`${attendanceUrl}/create`, body)).data,
-  getAll: async () => extractRows((await http.get(`${attendanceUrl}/get-all`)).data),
+  getAll: async (fresh = false) => getAttendanceRows(`${attendanceUrl}/get-all`, fresh),
   getById: async (id: number) => {
     requirePositiveId(id, 'scheduleAttendanceId');
     return (await http.get(`${attendanceUrl}/get-by-id/${id}`)).data;

@@ -20,7 +20,7 @@ type Row = Record<string, unknown>;
 type Qualification = { qualificationId: number; qualification: string };
 type Lookup = 'branches' | 'qualifications' | 'courses' | 'enquiries';
 type LookupStatus = 'loading' | 'ready' | 'failed';
-const today = () => new Date().toISOString().slice(0, 10);
+const today = localToday;
 const pick = (row: Row, ...keys: string[]) => keys.map((key) => row[key]).find((v) => v !== undefined && v !== null && v !== '');
 const show = (v: unknown) => v === undefined || v === null || v === '' ? '—' : String(v);
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });

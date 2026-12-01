@@ -7,6 +7,26 @@ import { usePermissionVersion } from '@/core/auth/hooks';
 import './FunctionManagement.css';
 
 type FunctionRow = { id: Permission; module: string; name: string; description: string; custom?: boolean };
+const CUSTOM_FUNCTIONS_KEY = 'erp-custom-functions';
+
+function readCustomFunctions(): FunctionRow[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(CUSTOM_FUNCTIONS_KEY) || '[]');
+    if (!Array.isArray(value)) return [];
+    const ids = new Set<string>(Object.values(PERMISSIONS));
+    return value.filter((row): row is FunctionRow => {
+      if (!row || typeof row.id !== 'string' || !/^[A-Z0-9_]+$/.test(row.id) ||
+          ids.has(row.id) || typeof row.name !== 'string' || !row.name.trim() ||
+          typeof row.module !== 'string' || !row.module.trim() ||
+          typeof row.description !== 'string' || row.custom !== true) return false;
+      ids.add(row.id);
+      return true;
+    });
+  } catch {
+    return [];
+  }
+}
+
 const descriptions: Record<string, string> = {
   DASHBOARD_VIEW: 'Access the ERP dashboard',
   USER_VIEW: 'View users and access profiles',
@@ -46,7 +66,7 @@ function label(id: string): string {
 
 export default function FunctionManagement() {
   usePermissionVersion();
-  const [customRows, setCustomRows] = useState<FunctionRow[]>([]);
+  const [customRows, setCustomRows] = useState<FunctionRow[]>(readCustomFunctions);
   const [search, setSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -74,6 +94,20 @@ export default function FunctionManagement() {
   });
   const enabledCount = rows.filter((row) => permissionService.isFunctionEnabled(row.id)).length;
 
+  const [storageError, setStorageError] = useAutoDismissMessage();
+
+  function persistCustomRows(next: FunctionRow[]): boolean {
+    try {
+      localStorage.setItem(CUSTOM_FUNCTIONS_KEY, JSON.stringify(next));
+      setCustomRows(next);
+      setStorageError('');
+      return true;
+    } catch {
+      setStorageError('Custom functions could not be saved in this browser.');
+      return false;
+    }
+  }
+
   function saveCustom() {
     const normalizedId = id.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
     if (!name.trim() || !normalizedId || !module.trim()) {
@@ -86,7 +120,10 @@ export default function FunctionManagement() {
       id: normalizedId as Permission, module: module.trim(), name: name.trim(),
       description: description.trim() || `Manage ${name.trim()} capability`, custom: true,
     };
-    setCustomRows((current) => [...current, custom]);
+    if (!persistCustomRows([...customRows, custom])) {
+      setFormError('Custom function could not be saved. Check browser storage.');
+      return;
+    }
     permissionService.setFunctionEnabled(custom.id, true);
     setShowForm(false); setName(''); setId(''); setModule(''); setDescription(''); setFormError('');
   }
@@ -102,11 +139,12 @@ export default function FunctionManagement() {
       <div><button type="button" onClick={() => permissionService.enableAll()}>Enable All</button><button type="button" onClick={() => permissionService.disableAll()}>Disable All</button><button type="button" onClick={() => permissionService.resetDefaults()}>Reset Defaults</button></div>
     </div>
     <div className="fm-notice"><strong>Safe feature control</strong><span>Feature availability is stored in this browser. Backend authorization must still be enforced by the server.</span></div>
+    {storageError && <p className="fm-error" role="alert">{storageError}</p>}
     <div className="fm-table-card"><div className="fm-table-scroll"><table><thead><tr><th>Function</th><th>Module</th><th>Status</th><th>Action</th></tr></thead><tbody>
       {filtered.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.id}</small><p>{row.description}</p></td><td>{row.module}</td><td><span className={`fm-status ${permissionService.isFunctionEnabled(row.id) ? 'enabled' : 'disabled'}`}>{permissionService.isFunctionEnabled(row.id) ? 'Enabled' : 'Disabled'}</span></td>
         <td><RowActionsMenu label={`Actions for ${row.name}`} actions={[
           { label: permissionService.isFunctionEnabled(row.id) ? 'Disable function' : 'Enable function', onSelect: () => permissionService.setFunctionEnabled(row.id, !permissionService.isFunctionEnabled(row.id)) },
-          ...(row.custom ? [{ label: 'Remove function', danger: true, onSelect: () => setCustomRows((current) => current.filter((item) => item.id !== row.id)) }] : []),
+          ...(row.custom ? [{ label: 'Remove function', danger: true, onSelect: () => { persistCustomRows(customRows.filter((item) => item.id !== row.id)); } }] : []),
         ]} /></td></tr>)}
       {filtered.length === 0 && <tr><td colSpan={4} className="fm-empty">No functions match your filters.</td></tr>}
     </tbody></table></div></div>
