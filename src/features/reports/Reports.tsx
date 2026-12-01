@@ -259,8 +259,8 @@ export default function Reports() {
       index + 1, row.candidateName ?? '', row.followUpBy ?? '', formatDate(row.followUpDate ?? row.followupDate), row.description || '',
     ]);
     autoTable(doc, {
-      head: [lead ? ['SR', 'Lead ID', 'Candidate', 'Counsellor', 'Last Follow-up', 'Status', 'Last Comment', 'Next Follow-up']
-        : ['SR', 'Candidate', 'Counsellor', 'Last Follow-up', 'Last Comment']],
+      head: [lead ? ['SR', 'Lead ID', 'Candidate', 'Counselor', 'Last Follow-up', 'Status', 'Last Comment', 'Next Follow-up']
+        : ['SR', 'Candidate', 'Counselor', 'Last Follow-up', 'Last Comment']],
       body: rows, startY: 28, styles: { fontSize: 7, cellPadding: 2 }, headStyles: { fontSize: 7 },
     });
     doc.save(lead ? 'Lead-Followup-Report.pdf' : 'Enquiry-Followup-Report.pdf');
@@ -283,10 +283,10 @@ export default function Reports() {
   const exportActions = (kind: ReportKind) => (
     <div className="section-actions">
       <button className="export-btn" type="button" disabled={exporting !== null} onClick={() => void runExport(kind, 'excel')}>
-        {exporting === `${kind}-excel` ? 'Exporting…' : 'Excel'}
+        {exporting === `${kind}-excel` ? 'Exporting…' : 'Export Excel'}
       </button>
       <button className="export-btn" type="button" disabled={exporting !== null} onClick={() => void runExport(kind, 'pdf')}>
-        {exporting === `${kind}-pdf` ? 'Exporting…' : 'PDF'}
+        {exporting === `${kind}-pdf` ? 'Exporting…' : 'Export PDF'}
       </button>
     </div>
   );
@@ -322,18 +322,28 @@ export default function Reports() {
         <label>To<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
         <label>Branch<select value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}>{branches.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         <label>Course<select value={courseFilter} onChange={(event) => setCourseFilter(event.target.value)}>{courses.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label>Counsellor<select value={counsellorFilter} onChange={(event) => setCounsellorFilter(event.target.value)}>{counsellors.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-        <button type="button" className="clear-btn" onClick={clearFilters}>Clear Filters</button>
+        <label>Counselor<select value={counsellorFilter} onChange={(event) => setCounsellorFilter(event.target.value)}>{counsellors.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+        <button type="button" className="clear-btn" onClick={clearFilters}>Clear filters</button>
         <button type="button" className="clear-btn" onClick={setCurrentMonth}>Current Month</button>
       </section>
+      <p className="small text-muted" role="status">Date: {dateFrom || 'Any start'} to {dateTo || 'Any end'} · Branch: {branchFilter} · Course: {courseFilter} · Counselor: {counsellorFilter}. Each section describes its applicable filters.</p>
       {exportError && <div className="error" role="alert">{exportError}</div>}
       {failedSources.length > 0 &&
         <AutoDismissAlert className="error" message={[...new Set(failedSources.map(source => sourceErrors[source] || `Unable to load ${source}.`))].join(' ')}>
           <button type="button" onClick={loadReports}>Retry</button>
         </AutoDismissAlert>}
+      {executiveStatus !== 'ready' ? <PendingSection label="executive overview" status={executiveStatus} /> : (
+        <section className="section">
+          <div className="section-title"><div><h2>1. Executive Overview</h2><p>Leads: date range. Enquiries: date range, branch and course.</p></div></div>
+          <div className="kpi-grid">
+            <Kpi label="Leads" value={filteredLeads.length} detail={`${leadConversionRate}% conversion`} /><Kpi label="Enquiries" value={filteredEnquiries.length} detail={`${enquiryConversionRate}% conversion`} />
+            <Kpi label="Lead Converted" value={leadConverted} /><Kpi label="Lead Lost / Closed" value={leadLost} /><Kpi label="Enquiry Converted" value={enquiryConverted} /><Kpi label="Enquiry Lost / Closed" value={enquiryLost} />
+          </div>
+        </section>
+      )}
       {leadFollowupStatus !== 'ready' ? <PendingSection label="lead follow-up report" status={leadFollowupStatus} /> : (
         <section className="section">
-          <div className="section-title"><div><h2>1. Lead Follow-up Report</h2><p>Latest follow-up for each lead within the selected period.</p></div>{exportActions('lead')}</div>
+          <div className="section-title"><div><h2>2. Lead Follow-up Report</h2><p>Latest follow-up per lead. Date and counselor filters apply; exports cover this section.</p></div>{exportActions('lead')}</div>
           <div className="kpi-grid follow-kpis">
             <Kpi label="Total Follow-ups" value={filteredLeadFollowups.length} /><Kpi label="Completed" value={leadFollowupCompleted} /><Kpi label="Pending" value={leadFollowupPending} /><Kpi label="Overdue" value={leadFollowupOverdue} /><Kpi label="Lost / Not Interested" value={leadFollowupLost} />
           </div>
@@ -341,35 +351,26 @@ export default function Reports() {
             <div className="chart-panel"><h3>Lead Follow-up Status</h3><div className="chart-flex"><div className="donut" style={{ background: pieBackground }} /><div className="legend">{chartRows.map((row) => <div key={row.label}><i className={`dot ${row.label.toLowerCase().replace(/[^a-z]+/g, '-')}`} />{row.label}<b>{row.value}</b></div>)}</div></div></div>
             <div className="chart-panel"><h3>Lead Follow-up Graph</h3><div className="bar-chart">{chartRows.map((row) => <div className="chart-row" key={row.label}><span>{row.label}</span><div className="chart-track"><b style={{ width: `${row.value * 100 / maxChartValue}%` }} /></div><strong>{row.value}</strong></div>)}</div></div>
           </div>
-          <ReportTable columns={['SR', 'Lead ID', 'Candidate', 'Counsellor', 'Last Follow-up', 'Status', 'Last Follow-up Comment', 'Next Follow-up']} rows={latestLeadFollowups.map((row, index) => [index + 1, row.leadId, row.candidateName, row.followUpBy, formatDate(row.followUpDate), row.status || '—', row.description || '—', formatDate(row.nextFollowupDate)])} />
+          <ReportTable columns={['SR', 'Lead ID', 'Candidate', 'Counselor', 'Last Follow-up', 'Status', 'Last Follow-up Comment', 'Next Follow-up']} rows={latestLeadFollowups.map((row, index) => [index + 1, row.leadId, row.candidateName, row.followUpBy, formatDate(row.followUpDate), row.status || '—', row.description || '—', formatDate(row.nextFollowupDate)])} />
         </section>
       )}
       {enquiryFollowupStatus !== 'ready' ? <PendingSection label="enquiry follow-up report" status={enquiryFollowupStatus} /> : (
         <section className="section">
-          <div className="section-title"><div><h2>2. Enquiry Follow-up Report</h2><p>Separate enquiry follow-up activity using fields exposed by the API.</p></div>{exportActions('enquiry')}</div>
+          <div className="section-title"><div><h2>3. Enquiry Follow-up Report</h2><p>Latest follow-up per enquiry. Date and counselor filters apply; exports cover this section.</p></div>{exportActions('enquiry')}</div>
           <div className="kpi-grid follow-kpis"><Kpi label="Total Recorded" value={filteredEnquiryFollowups.length} /><Kpi label="Upcoming" value={enquiryFollowupUpcoming} /><Kpi label="Past / Recorded" value={enquiryFollowupPast} /></div>
-          <ReportTable columns={['SR', 'Candidate', 'Counsellor', 'Last Follow-up', 'Last Follow-up Comment']} rows={latestEnquiryFollowups.map((row, index) => [index + 1, row.candidateName || '—', row.followUpBy || '—', formatDate(row.followUpDate ?? row.followupDate), row.description || '—'])} />
-        </section>
-      )}
-      {executiveStatus !== 'ready' ? <PendingSection label="executive overview" status={executiveStatus} /> : (
-        <section className="section">
-          <div className="section-title"><div><h2>3. Executive Overview</h2><p>Current business pipeline and activity.</p></div></div>
-          <div className="kpi-grid">
-            <Kpi label="Leads" value={filteredLeads.length} detail={`${leadConversionRate}% conversion`} /><Kpi label="Enquiries" value={filteredEnquiries.length} detail={`${enquiryConversionRate}% conversion`} />
-            <Kpi label="Lead Converted" value={leadConverted} /><Kpi label="Lead Lost / Closed" value={leadLost} /><Kpi label="Enquiry Converted" value={enquiryConverted} /><Kpi label="Enquiry Lost / Closed" value={enquiryLost} />
-          </div>
+          <ReportTable columns={['SR', 'Candidate', 'Counselor', 'Last Follow-up', 'Last Follow-up Comment']} rows={latestEnquiryFollowups.map((row, index) => [index + 1, row.candidateName || '—', row.followUpBy || '—', formatDate(row.followUpDate ?? row.followupDate), row.description || '—'])} />
         </section>
       )}
       {leadSourceStatus !== 'ready' ? <PendingSection label="lead source performance" status={leadSourceStatus} /> : (
         <section className="section">
-          <div className="section-title"><div><h2>4. Lead Source Performance</h2><p>Lead count, conversion and loss by source.</p></div></div>
+          <div className="section-title"><div><h2>4. Lead Source Performance</h2><p>Lead count, conversion and loss by source within the selected date range.</p></div></div>
           <div className="source-list">{leadSourceRows.length ? leadSourceRows.map((row) => <div className="source-row" key={row.name}><div className="source-label"><b>{row.name}</b><span>{row.total} leads · {row.converted} converted · {row.lost} lost</span></div><div className="bar"><span style={{ width: `${row.total * 100 / highestSourceTotal}%` }} /></div></div>) : <div className="empty">No lead source data for selected filters.</div>}</div>
         </section>
       )}
       {counsellorStatus !== 'ready' ? <PendingSection label="counsellor performance" status={counsellorStatus} /> : (
         <section className="section">
-          <div className="section-title"><div><h2>5. Counsellor Performance</h2><p>Follow-up activity by authorized counsellor / super user.</p></div></div>
-          <ReportTable columns={['Counsellor', 'Total Follow-ups', 'Completed (Lead)', 'Lost (Lead)']} rows={counsellorRows.map((row) => [row.name, row.total, row.completed, row.lost])} />
+          <div className="section-title"><div><h2>5. Counselor Performance</h2><p>Follow-up activity by authorized counselor / super user.</p></div></div>
+          <ReportTable columns={['Counselor', 'Total Follow-ups', 'Completed (Lead)', 'Lost (Lead)']} rows={counsellorRows.map((row) => [row.name, row.total, row.completed, row.lost])} />
         </section>
       )}
     </main>
