@@ -1,3 +1,4 @@
+import { calendarInput, withSavedOption } from '@/core/validation/editValues';
 import { dateOfBirthError, localToday, MIN_BIRTH_DATE } from '@/core/validation/dateOfBirth';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
@@ -49,6 +50,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
   const { rows: qualifications } = qualificationOptions;
   const { rows: leadSources } = sourceOptions;
   const [recordLoading, setRecordLoading] = useState(editMode);
+  const [savedSourceId, setSavedSourceId] = useState(0);
   const [recordError, setRecordError] = useState('');
   const [recordRevision, setRecordRevision] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -58,7 +60,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
   const mobileError = form.mobileNumber && !isValidIndianMobile(form.mobileNumber)
     ? 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9. Repeated digits are not allowed.'
     : '';
-  const enquiryForOptions = ['Job Placement', 'College Project', 'Upgrade Skill', 'Other', 'Real Time Project', 'AI', 'Certification'];
+  const enquiryForOptions = [...new Set(['Job Placement', 'College Project', 'Upgrade Skill', 'Other', 'Real Time Project', 'AI', 'Certification', ...form.enquiryFors.split(',').map(value => value.trim()).filter(Boolean)])];
   const sourceNameKey = (name: string) => name.trim().toLowerCase();
   const selectedSourceNames = form.leadSources.split(',').map((name) => name.trim()).filter(Boolean);
   const leadSourceOptions = [...new Map(
@@ -69,7 +71,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
   const unavailableSourceNames = selectedSourceNames.filter((name) =>
     !leadSourceOptions.some((option) => sourceNameKey(option) === sourceNameKey(name)),
   );
-  const topicOptions = ['@$','1','2','Advanced Java','AI','AI ML','Ak','ALML','angular','asdf','C#','Data Analytics','DataScience','devops','Dot Net + AI with Azure','Dot Net with AI','Dotnet','DS','Excel','Excel & power bi','FrontEnd Developer','Full stack developer','Full Stack Java + DevOps + AI','full stack Python'];
+  const topicOptions = ['@$','1','2','Advanced Java','AI','AI ML','Ak','ALML','angular','asdf','C#','Data Analytics','DataScience','devops','Dot Net + AI with Azure','Dot Net with AI','Dotnet','DS','Excel','Excel & power bi','FrontEnd Developer','Full stack developer','Full Stack Java + DevOps + AI','full stack Python', ...form.interestedTopics.split(',').map(value => value.trim()).filter(Boolean)].filter((value, index, all) => all.indexOf(value) === index);
   function toggleSelection(key: 'enquiryFors' | 'leadSources' | 'interestedTopics', option: string) {
     setForm((previous) => {
       const selected = previous[key].split(',').map((value) => value.trim()).filter(Boolean);
@@ -95,16 +97,22 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       if (!active) return;
       if (record) {
         const item = record as EnquiryRecord & Record<string, unknown>;
+        const recordId = Number(item.enquiryId ?? item.enquiry_id ?? item.enquiry_Id ?? item.id ?? 0);
+        if ((recordId && recordId !== enquiryId) || !(item.candidateName ?? item.candidate_name)) {
+          setRecordError('Saved enquiry could not be verified.');
+          return;
+        }
+        setSavedSourceId(Number(item.sourceId ?? item.source_id ?? item.source_Id ?? 0));
         setForm({
           ...initialForm,
           ...item,
-          enquiryDate: String(item.enquiryDate ?? item.enquiry_date ?? '').slice(0, 10),
+          enquiryDate: calendarInput(item.enquiryDate ?? item.enquiry_date),
           candidateName: String(item.candidateName ?? item.candidate_name ?? ''),
           gender: String(item.gender ?? ''),
           localAddress: String(item.localAddress ?? item.local_address ?? ''),
           emailAddress: String(item.emailAddress ?? item.email_address ?? item.email ?? ''),
           mobileNumber: String(item.mobileNumber ?? item.mobile_number ?? item.mobile ?? ''),
-          birthDate: String(item.birthDate ?? item.birth_date ?? '').slice(0, 10),
+          birthDate: calendarInput(item.birthDate ?? item.birth_date),
           branchId: Number(item.branchId ?? item.branch_Id ?? item.branch_id ?? 0),
           branchName: String(item.branchName ?? item.branch_name ?? ''),
           qualificationId: Number(item.qualificationId ?? item.qualification_Id ?? item.qualification_id ?? 0),
@@ -112,7 +120,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
           leadSources: String(item.leadSources ?? item.lead_sources ?? ''),
           enquiryFors: String(item.enquiryFors ?? item.enquiry_fors ?? ''),
           interestedTopics: String(item.interestedTopics ?? item.interested_topics ?? ''),
-          status: String(item.status ?? 'New'),
+          status: String(item.status ?? ''),
         });
       } else setRecordError('Unable to load enquiry details.');
     }, (cause) => { if (active) setRecordError(apiErrorMessage(cause, 'Unable to load enquiry details.')); })
@@ -132,7 +140,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
     const qualification = qualifications.find((item) =>
       Number(item.qualificationId ?? item.qualification_Id ?? item.qualification_id ?? item.QualificationId ?? item.id) === Number(form.qualificationId));
     const qualificationName = String(qualification?.qualificationName ?? qualification?.qualification_Name ?? qualification?.qualification_name ?? qualification?.qualification ?? qualification?.QualificationName ?? qualification?.name ?? form.qualification).trim();
-    if (!branch || !qualificationName) {
+    if (!branch || !qualification || !qualificationName) {
       setError('Please select a branch and qualification.');
       return;
     }
@@ -165,9 +173,10 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       branchName: branch.name,
       qualificationId: Number(form.qualificationId),
       qualification: qualificationName,
-      status: form.status || 'New',
+      status: editMode ? form.status : form.status || 'New',
       enquiryFors: form.enquiryFors.trim(),
-      sourceId: matchingSources[0]?.sourceId ?? 0,
+      sourceId: (editMode ? matchingSources.find(source => source?.sourceId === savedSourceId)?.sourceId : undefined)
+        ?? matchingSources[0]?.sourceId ?? 0,
       leadSources: matchingSources.map((source) => source?.sourceName ?? '').join(', '),
       interestedTopics: form.interestedTopics.trim(),
     };
@@ -212,11 +221,11 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
             <label>Enquiry Date:<input type="date" required value={form.enquiryDate} onChange={(e) => change('enquiryDate', e.target.value)} /></label>
             <label>Branch Name:<select required disabled={branchOptions.loading || branchOptions.error} value={form.branchId} onChange={(e) => change('branchId', Number(e.target.value))}>
               <option value={0}>{branchOptions.loading ? 'Loading branches…' : 'Select Branch'}</option>
-              {branchOptions.loading && form.branchId > 0 && <option value={form.branchId}>{form.branchName || 'Current Branch'}</option>}
+              {form.branchId > 0 && !branches.some(item => item.id === form.branchId) && <option value={form.branchId}>{form.branchName || 'Saved Branch #' + form.branchId} (unavailable)</option>}
               {branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select></label>
             <label>Candidate Name:<input required minLength={2} placeholder="Enter candidate name" value={form.candidateName} onChange={(e) => change('candidateName', e.target.value)} /></label>
-            <fieldset className="enquiry-gender"><legend>Gender:</legend>{['Male','Female','Other'].map((gender) => <label key={gender}><input type="radio" name="gender" required checked={form.gender === gender} onChange={() => change('gender', gender)} />{gender}</label>)}</fieldset>
+            <fieldset className="enquiry-gender"><legend>Gender:</legend>{withSavedOption(['Male','Female','Other'], form.gender).map((gender) => <label key={gender}><input type="radio" name="gender" required checked={form.gender === gender} onChange={() => change('gender', gender)} />{gender}</label>)}</fieldset>
             <label>Local Address:<textarea rows={2} value={form.localAddress} onChange={(e) => change('localAddress', e.target.value)} /></label>
             <label>Email Address:<input type="email" required value={form.emailAddress} onChange={(e) => change('emailAddress', e.target.value)} /></label>
             <label>
@@ -251,13 +260,13 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
               change('qualification', String(selected?.qualificationName ?? selected?.qualification_Name ?? selected?.qualification_name ?? selected?.qualification ?? selected?.QualificationName ?? selected?.name ?? ''));
             }}>
               <option value={0}>{qualificationOptions.loading ? 'Loading qualifications…' : 'Select Qualification'}</option>
-              {qualificationOptions.loading && form.qualificationId > 0 && <option value={form.qualificationId}>{form.qualification || 'Current Qualification'}</option>}
+              {form.qualificationId > 0 && !qualifications.some(item => Number(item.qualificationId ?? item.qualification_Id ?? item.qualification_id ?? item.QualificationId ?? item.id) === form.qualificationId) && <option value={form.qualificationId}>{form.qualification || 'Saved Qualification #' + form.qualificationId} (unavailable)</option>}
               {qualifications.map((item) => {
               const qid = Number(item.qualificationId ?? item.qualification_Id ?? item.qualification_id ?? item.QualificationId ?? item.id ?? 0);
               const name = String(item.qualificationName ?? item.qualification_Name ?? item.qualification_name ?? item.qualification ?? item.QualificationName ?? item.name ?? 'Qualification');
               return <option key={qid} value={qid}>{name}</option>;
             })}</select></label>
-            <label>Status:<select value={form.status} onChange={(e) => change('status', e.target.value)}><option>New</option><option>In Progress</option><option>Converted</option><option>Closed</option></select></label>
+            <label>Status:<select required value={form.status} onChange={(e) => change('status', e.target.value)}><option value="">Select Status</option>{withSavedOption(['New', 'In Progress', 'Converted', 'Closed'], form.status).map(option => <option key={option}>{option}</option>)}</select></label>
           </div>
           <div className="enquiry-original-groups">
             <section className="enquiry-choice-panel"><h2>Enquiry For</h2><div className="enquiry-choice-grid">{enquiryForOptions.map((option) => <label key={option}><input type="checkbox" checked={isSelected('enquiryFors', option)} onChange={() => toggleSelection('enquiryFors', option)} />{option}</label>)}</div></section>
