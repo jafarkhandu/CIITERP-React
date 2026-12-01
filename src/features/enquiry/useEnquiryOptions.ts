@@ -4,7 +4,19 @@ import { leadApi } from '@/api/leadApi';
 
 export async function getEnquiryLeadSources() {
   const sources = await leadApi.getSources();
-  return sources.filter((source) => Number(source.sourceId) > 0 && !source.deletedAt);
+  return sources
+    .map((source) => {
+      const row = source as unknown as Record<string, unknown>;
+      return {
+        ...source,
+        sourceId: Number(row.sourceId ?? row.source_Id ?? row.source_id ?? row.SourceId ?? row.leadSourceId ?? row.id ?? 0),
+        sourceName: String(row.sourceName ?? row.source_Name ?? row.source_name ?? row.SourceName ?? row.leadSourceName ?? row.name ?? '').trim(),
+        deletedAt: (row.deletedAt ?? row.deleted_at ?? row.DeletedAt ?? null) as string | null,
+      };
+    })
+    .filter((source) => Number.isSafeInteger(source.sourceId) && source.sourceId > 0 &&
+      source.sourceName.length > 0 && !source.deletedAt)
+    .filter((source, index, all) => all.findIndex((item) => item.sourceId === source.sourceId) === index);
 }
 
 export function useEnquiryOptions<Row>(load: () => Promise<Row[]>, enabled = true) {

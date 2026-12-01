@@ -59,14 +59,33 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
     ? 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9. Repeated digits are not allowed.'
     : '';
   const enquiryForOptions = ['Job Placement', 'College Project', 'Upgrade Skill', 'Other', 'Real Time Project', 'AI', 'Certification'];
-  const leadSourceOptions = ['Website', 'Facebook', 'Instagram', 'Google Ads', 'Walk-in', 'Phone Call', 'Online', 'String', 'CIIT Student', 'Banar'];
+  const sourceNameKey = (name: string) => name.trim().toLowerCase();
+  const selectedSourceNames = form.leadSources.split(',').map((name) => name.trim()).filter(Boolean);
+  const leadSourceOptions = [...new Map(
+    leadSources.map((source) => [sourceNameKey(source.sourceName), source.sourceName]),
+  ).values()];
+  // Keep previously saved selections visible and removable, even if the
+  // corresponding source was renamed or deleted since the enquiry was saved.
+  const unavailableSourceNames = selectedSourceNames.filter((name) =>
+    !leadSourceOptions.some((option) => sourceNameKey(option) === sourceNameKey(name)),
+  );
   const topicOptions = ['@$','1','2','Advanced Java','AI','AI ML','Ak','ALML','angular','asdf','C#','Data Analytics','DataScience','devops','Dot Net + AI with Azure','Dot Net with AI','Dotnet','DS','Excel','Excel & power bi','FrontEnd Developer','Full stack developer','Full Stack Java + DevOps + AI','full stack Python'];
   function toggleSelection(key: 'enquiryFors' | 'leadSources' | 'interestedTopics', option: string) {
-    const selected = form[key].split(',').map((value) => value.trim()).filter(Boolean);
-    change(key, selected.includes(option) ? selected.filter((value) => value !== option).join(', ') : [...selected, option].join(', '));
+    setForm((previous) => {
+      const selected = previous[key].split(',').map((value) => value.trim()).filter(Boolean);
+      const matches = (value: string) => key === 'leadSources'
+        ? sourceNameKey(value) === sourceNameKey(option)
+        : value === option;
+      const next = selected.some(matches)
+        ? selected.filter((value) => !matches(value))
+        : [...selected, option];
+      return { ...previous, [key]: next.join(', ') };
+    });
   }
   function isSelected(key: 'enquiryFors' | 'leadSources' | 'interestedTopics', option: string) {
-    return form[key].split(',').map((value) => value.trim()).includes(option);
+    return form[key].split(',').map((value) => value.trim()).some((value) =>
+      key === 'leadSources' ? sourceNameKey(value) === sourceNameKey(option) : value === option,
+    );
   }
 
   useEffect(() => {
@@ -126,12 +145,18 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       const birthError = dateOfBirthError(form.birthDate);
       if (birthError) { setError(birthError); return; }
     }
-    const selectedSourceNames = form.leadSources.split(',').map((name) => name.trim()).filter(Boolean);
-    const matchingSources = selectedSourceNames.map((name) =>
-      leadSources.find((source) => source.sourceName.trim().toLowerCase() === name.toLowerCase())
-    );
-    if (selectedSourceNames.length && matchingSources.some((source) => !source)) {
-      setError('Selected lead source could not be verified. Refresh the page and try again.');
+    if (selectedSourceNames.length && sourceOptions.error) {
+      setError('Lead sources could not be loaded. Retry loading the source list before saving.');
+      return;
+    }
+    const matchingSources = selectedSourceNames.map((name) => {
+      const matches = leadSources.filter((source) =>
+        sourceNameKey(source.sourceName) === sourceNameKey(name),
+      );
+      return matches.length === 1 ? matches[0] : undefined;
+    });
+    if (matchingSources.some((source) => !source)) {
+      setError('A selected lead source is unavailable or ambiguous. Remove it and select an available source.');
       return;
     }
     const payload: any = {
@@ -143,7 +168,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       status: form.status || 'New',
       enquiryFors: form.enquiryFors.trim(),
       sourceId: matchingSources[0]?.sourceId ?? 0,
-      leadSources: form.leadSources.trim(),
+      leadSources: matchingSources.map((source) => source?.sourceName ?? '').join(', '),
       interestedTopics: form.interestedTopics.trim(),
     };
     setSaving(true);
@@ -236,7 +261,29 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
           </div>
           <div className="enquiry-original-groups">
             <section className="enquiry-choice-panel"><h2>Enquiry For</h2><div className="enquiry-choice-grid">{enquiryForOptions.map((option) => <label key={option}><input type="checkbox" checked={isSelected('enquiryFors', option)} onChange={() => toggleSelection('enquiryFors', option)} />{option}</label>)}</div></section>
-            <section className="enquiry-choice-panel"><h2>How did you come to know about us?</h2><div className="enquiry-choice-grid">{leadSourceOptions.map((option) => <label key={option}><input type="checkbox" checked={isSelected('leadSources', option)} onChange={() => toggleSelection('leadSources', option)} />{option}</label>)}</div></section>
+            <section className="enquiry-choice-panel">
+              <h2>How did you come to know about us?</h2>
+              {sourceOptions.loading ? <p role="status">Loading lead sources…</p>
+                : sourceOptions.error ? <p>Lead sources are unavailable. Retry loading the source list.</p>
+                : !leadSourceOptions.length ? <p>No active lead sources are available.</p> : null}
+              <div className="enquiry-choice-grid">
+                {leadSourceOptions.map((option) => (
+                  <label key={sourceNameKey(option)}>
+                    <input type="checkbox" checked={isSelected('leadSources', option)}
+                      disabled={saving || sourceOptions.loading || sourceOptions.error}
+                      onChange={() => toggleSelection('leadSources', option)} />
+                    {option}
+                  </label>
+                ))}
+                {!sourceOptions.loading && !sourceOptions.error && unavailableSourceNames.map((option) => (
+                  <label key={'unavailable-' + option}>
+                    <input type="checkbox" checked disabled={saving}
+                      onChange={() => toggleSelection('leadSources', option)} />
+                    {option} (Unavailable — uncheck to remove)
+                  </label>
+                ))}
+              </div>
+            </section>
             <section className="enquiry-choice-panel"><h2>Tick your Interesting Training</h2><div className="enquiry-choice-grid enquiry-topic-grid">{topicOptions.map((option) => <label key={option}><input type="checkbox" checked={isSelected('interestedTopics', option)} onChange={() => toggleSelection('interestedTopics', option)} />{option}</label>)}</div></section>
           </div>
         </div>
