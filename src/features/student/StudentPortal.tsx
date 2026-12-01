@@ -108,10 +108,11 @@ export default function StudentPortal() {
   const errors = (Object.keys(sourceLabels) as Source[]).filter(source => statuses[source] === 'error').map(source => sourceErrors[source] || `Unable to load ${sourceLabels[source]}.`);
 
   return <main className="ciit-student-portal">
+    <header className="sp-panel"><h1 className="h4 mb-1">Student Portal</h1><p className="sp-muted mb-0">Use the student selector in the top bar to view a registered student.</p></header>
     {statuses.students === 'loading' && <div className="sp-panel" role="status">Loading student records…</div>}
     {!!errors.length && <AutoDismissAlert className="sp-alert" message={[...new Set(errors)].join(' ')} />}
     {statuses.students === 'ready' && !students.length && <div className="sp-panel">No student records are available for this account.</div>}
-    {!!students.length && !student && <div className="sp-panel sp-empty">Select a student above to view their profile, courses, batches and payments.</div>}
+    {!!students.length && !student && <div className="sp-panel sp-empty"><p>Select a student to view their profile, courses, batches and payments.</p><button type="button" className="btn btn-outline-primary" onClick={() => document.getElementById('ciit-student-selector')?.focus()}>Go to student selector</button></div>}
     {student && <div className="sp-content">
       <section className="sp-panel sp-hero"><div className="sp-avatar" aria-hidden="true">{nameOf(student).split(/\s+/).slice(0, 2).map(n => n[0]).join('').toUpperCase()}</div><div><span className="sp-eyebrow">STUDENT PROFILE</span><h2>{nameOf(student)}</h2><p>{label(student.studentCode || student.studentId)} · {label(student.branchName)}</p></div></section>
       <div className="sp-stats">
