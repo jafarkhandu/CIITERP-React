@@ -1,3 +1,4 @@
+import { calendarInput, localDateTimeInput, withSavedOption } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
@@ -55,6 +56,7 @@ function LeadFollowupPage({ leadId }: { leadId: number }) {
   const [historyRequested, setHistoryRequested] = useState(false);
   const history = useFollowupHistory(leadId, historyRequested, leadApi.getFollowups, getAdditionalFollowups, mergeFollowups);
   const [editingFollowupId, setEditingFollowupId] = useState(0);
+  const [originalDates, setOriginalDates] = useState<{ followUpDate: string | Date; nextFollowupDate: string | Date } | null>(null);
   const [status, setStatus] = useState('');
   const [description, setDescription] = useState('');
   const [followupDate, setFollowupDate] = useState(toLocalDateTime());
@@ -78,12 +80,21 @@ function LeadFollowupPage({ leadId }: { leadId: number }) {
     try {
       const raw = await leadApi.getFollowupById(id) as any;
       const record = raw?.data ?? raw?.result ?? raw;
+      const recordId = Number(record.leadFollowupId ?? record.lead_followup_id ?? record.id ?? 0);
+      if (!record || typeof record !== 'object' || Array.isArray(record) ||
+          (recordId && recordId !== id) || Number(record.leadId ?? record.lead_id ?? leadId) !== leadId) {
+        setError('Saved follow-up could not be verified.');
+        return;
+      }
+      const savedFollowUp = record.followUpDate ?? record.followupDate ?? item.followUpDate;
+      const savedNext = record.nextFollowupDate ?? record.nextFollowUpDate ?? item.nextFollowupDate;
       setEditingFollowupId(id);
-      setFollowupDate(String(record.followUpDate ?? item.followUpDate ?? toLocalDateTime()).slice(0, 16));
-      setFollowupBy(String(record.followUpBy ?? item.followUpBy ?? userSession.employeeName ?? userSession.username ?? ''));
+      setOriginalDates({ followUpDate: savedFollowUp, nextFollowupDate: savedNext });
+      setFollowupDate(localDateTimeInput(savedFollowUp));
+      setFollowupBy(String(record.followUpBy ?? item.followUpBy ?? ''));
       setStatus(String(record.status ?? item.status ?? ''));
       setDescription(String(record.description ?? item.description ?? ''));
-      setNextFollowupDate(String(record.nextFollowupDate ?? item.nextFollowupDate ?? '').slice(0, 10));
+      setNextFollowupDate(calendarInput(savedNext));
       setExpandedForm(true);
     } catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to load follow-up.')); }
     finally { setSaving(false); }
@@ -107,15 +118,18 @@ function LeadFollowupPage({ leadId }: { leadId: number }) {
 
   async function saveFollowup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError('');
+    if (!followupDate || !nextFollowupDate || !followupBy.trim()) { setError('Complete the follow-up dates and follow-up by field.'); return; }
     if (!status || !description.trim()) { setError('Select a status and enter follow-up details.'); return; }
     if (!lead) { setError('Lead details are not available.'); return; }
     setSaving(true);
     const payload: LeadFollowupRecord = {
       leadFollowupId: editingFollowupId || 0, leadId, candidateName: lead.candidateName || '',
-      followUpDate: new Date(followupDate),
+      followUpDate: editingFollowupId && originalDates && localDateTimeInput(originalDates.followUpDate) === followupDate
+        ? originalDates.followUpDate : new Date(followupDate),
       followUpBy: followupBy,
       description: description.trim(), status,
-      nextFollowupDate: nextFollowupDate ? new Date(`${nextFollowupDate}T00:00:00`) : new Date(),
+      nextFollowupDate: editingFollowupId && originalDates && calendarInput(originalDates.nextFollowupDate) === nextFollowupDate
+        ? originalDates.nextFollowupDate : `${nextFollowupDate}T00:00:00`,
     };
     try {
       if (editingFollowupId) await leadApi.updateFollowup(editingFollowupId, payload);
@@ -153,8 +167,8 @@ function LeadFollowupPage({ leadId }: { leadId: number }) {
         <div className="lead-form-grid">
           <label>Follow-up Date<input type="datetime-local" value={followupDate} disabled={!editingFollowupId} onChange={(event) => setFollowupDate(event.target.value)} /></label>
           <label>Follow-up By<input required value={followupBy} disabled={!editingFollowupId} onChange={(event) => setFollowupBy(event.target.value)} /></label>
-          <label>Status<select required value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Select Status</option><option>Hot</option><option>Warm</option><option>Cold</option></select></label>
-          <label>Next Follow-up Date<input type="date" min={toLocalDate()} value={nextFollowupDate} onChange={(event) => setNextFollowupDate(event.target.value)} /></label>
+          <label>Status<select required value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Select Status</option>{withSavedOption(['Hot', 'Warm', 'Cold'], status).map(option => <option key={option}>{option}</option>)}</select></label>
+          <label>Next Follow-up Date<input type="date" min={editingFollowupId ? undefined : toLocalDate()} value={nextFollowupDate} onChange={(event) => setNextFollowupDate(event.target.value)} /></label>
           <label className="lead-full-field">Description<textarea required rows={4} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Enter follow-up details..." /></label>
         </div>
         <footer><button className="lead-secondary-btn" type="button" onClick={() => { setEditingFollowupId(0); setDescription(''); setStatus(''); setExpandedForm(false); }}>Cancel</button><button className="lead-primary-btn" type="submit" disabled={saving}>{saving ? 'Saving...' : editingFollowupId ? 'Update Follow-up' : 'Save Follow-up'}</button></footer>
