@@ -116,9 +116,11 @@ export const batchScheduleApi = {
     requirePositiveId(id, 'batchScheduleId');
     return (await http.delete(`${scheduleUrl}/${id}`)).data;
   },
-  getByBatch: async (batchId: number) => {
+  getByBatch: async (batchId: number, fresh = false) => {
     requirePositiveId(batchId, 'batchId');
-    return extractRows((await http.get(`${scheduleUrl}/batch/${batchId}`)).data);
+    const { data } = await http.get(`${scheduleUrl}/batch/${batchId}`,
+      fresh ? { headers: { 'Cache-Control': 'no-cache' } } : undefined);
+    return fresh ? verifiedAttendanceRows(data) : extractRows(data);
   },
   restore: async (id: number) => {
     requirePositiveId(id, 'batchScheduleId');

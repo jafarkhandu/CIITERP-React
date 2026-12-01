@@ -626,13 +626,31 @@ export default function BatchManagement() {
   async function saveAttendance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (attendanceSaveLock.current || saving) return;
-    if (!attendanceScheduleId || calendarInput(attendanceDate) !== attendanceDate || !attendanceDate || !attendanceStudents.length) {
+    if (!attendanceBatch || !attendanceScheduleId || calendarInput(attendanceDate) !== attendanceDate || !attendanceDate || !attendanceStudents.length) {
       setError('Select a schedule and date; batch must have assigned students.'); return;
     }
     attendanceSaveLock.current = true;
     setSaving(true); setError('');
     try {
       const attendancePayloadDate = batchDatePayload(attendanceDate);
+      const batchId = attendanceBatch.batchId;
+      const loadSelectedSchedule = async () => {
+        const rows = await batchScheduleApi.getByBatch(batchId, true);
+        const matches = rows.filter((item) =>
+          Number(read(item, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0) === attendanceScheduleId,
+        );
+        if (matches.length !== 1 || deleted(matches[0])) {
+          throw new Error('The selected lecture is no longer available in this batch. Reopen attendance and select a valid lecture.');
+        }
+        const ownerBatchId = read(matches[0], 'batch_id', 'batchId', 'BatchId');
+        if (ownerBatchId != null && Number(ownerBatchId) !== batchId) {
+          throw new Error('The selected lecture could not be verified for this batch.');
+        }
+        return matches[0];
+      };
+      // Verify the selected lecture before creating any attendance records.
+      await loadSelectedSchedule();
+
       const findSessions = async () => {
         const rows = await batchScheduleAttendanceApi.getAll(true);
         return rows.filter((item) => {
@@ -702,8 +720,37 @@ export default function BatchManagement() {
       );
       const failed = outcomes.filter((item) => item.status === 'rejected').length;
       if (failed) throw new Error([`Attendance partially saved: ${failed} entries failed. Retry to save only missing entries.`, ...new Set(outcomes.flatMap(item => item.status === 'rejected' ? [apiErrorMessage(item.reason, 'Attendance entry failed.')] : []))].join(' '));
-      setSuccess(`Attendance saved. Present: ${attendanceStudents.filter((item) => item.isPresent).length}; absent: ${attendanceStudents.filter((item) => !item.isPresent).length}.`);
+      // Only mark the lecture conducted after all attendance entries are saved.
+      // The attendance date is the actual lecture date; expected date is untouched.
+      // On retry, existing attendance records are reused by the checks above.
+      try {
+        const schedule = await loadSelectedSchedule();
+        const isConductedOnAttendanceDate = (item: Row) =>
+          String(read(item, 'status') ?? '').trim().toLowerCase() === 'conducted' &&
+          calendarInput(read(item, 'actual_date', 'actualDate')) === attendanceDate;
+
+        if (!isConductedOnAttendanceDate(schedule)) {
+          const payload = {
+            ...schedule,
+            ...('actualDate' in schedule ? { actualDate: attendancePayloadDate } : {}),
+            actual_date: attendancePayloadDate,
+            status: 'Conducted',
+          };
+          await batchScheduleApi.update(attendanceScheduleId, payload);
+          const updated = await loadSelectedSchedule();
+          if (!isConductedOnAttendanceDate(updated)) {
+            throw new Error('The schedule service did not confirm the Conducted status and actual date.');
+          }
+        }
+      } catch (scheduleUpdateError: unknown) {
+        const detail = apiErrorMessage(scheduleUpdateError,
+          scheduleUpdateError instanceof Error ? scheduleUpdateError.message : 'Schedule update could not be verified.');
+        throw new Error(`Attendance was saved, but the lecture status/actual date could not be updated. Retry with the same date and attendance selections to finish without duplicating attendance. ${detail}`);
+      }
+
+      setSuccess(`Attendance saved and lecture marked Conducted. Present: ${attendanceStudents.filter((item) => item.isPresent).length}; absent: ${attendanceStudents.filter((item) => !item.isPresent).length}.`);
       setAttendanceBatch(null);
+      if (scheduleBatch?.batchId === batchId) await viewSchedule(scheduleBatch);
     } catch (requestError: any) { setError(apiErrorMessage(requestError, requestError instanceof Error && !('response' in requestError) ? requestError.message : 'Unable to save attendance.')); }
     finally { attendanceSaveLock.current = false; setSaving(false); }
   }
