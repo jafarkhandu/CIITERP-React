@@ -1,3 +1,4 @@
+import { calendarInput } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import RowActionsMenu from '@/components/RowActionsMenu';
@@ -19,9 +20,7 @@ type CourseForm = {
 const EMPTY_FORM: CourseForm = { courseName: '', feesAmount: '', feesChangeDate: '', installmentPercentage: '' };
 
 function dateInput(value?: string | null): string {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+  return calendarInput(value);
 }
 
 export default function Course() {
@@ -33,6 +32,7 @@ export default function Course() {
   const [showDeleted, setShowDeleted] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [originalFeeDate, setOriginalFeeDate] = useState<string | null>(null);
   const [form, setForm] = useState<CourseForm>(EMPTY_FORM);
   const [error, setError] = useAutoDismissMessage();
   const [success, setSuccess] = useAutoDismissMessage();
@@ -62,10 +62,11 @@ export default function Course() {
   }), [courses, search, showDeleted]);
 
   function openAdd() {
-    setEditingId(null); setForm(EMPTY_FORM); setError(''); setSuccess(''); setModalOpen(true);
+    setEditingId(null); setOriginalFeeDate(null); setForm(EMPTY_FORM); setError(''); setSuccess(''); setModalOpen(true);
   }
   function openEdit(course: TrainingCourseRecord) {
     setEditingId(course.courseId);
+    setOriginalFeeDate(course.feesChangeDate);
     setForm({
       courseName: course.courseName,
       feesAmount: course.feesAmount == null ? '' : String(course.feesAmount),
@@ -89,7 +90,9 @@ export default function Course() {
       courseId: editingId ?? 0,
       courseName: form.courseName.trim(),
       feesAmount: fees,
-      feesChangeDate: form.feesChangeDate ? new Date(`${form.feesChangeDate}T00:00:00`).toISOString() : null,
+      feesChangeDate: editingId !== null && form.feesChangeDate === dateInput(originalFeeDate)
+        ? originalFeeDate
+        : form.feesChangeDate ? `${form.feesChangeDate}T00:00:00` : null,
       installmentPercentage: installment,
     };
     try {
@@ -134,7 +137,7 @@ export default function Course() {
     <div className="course-table-card"><div className="course-table-scroll"><table className="course-table">
       <thead><tr><th>#</th><th>Course Name</th><th>Fees Amount</th><th>Fees Change Date</th><th>Installment %</th><th>Action</th></tr></thead>
       <tbody>{loading ? <tr><td colSpan={6} className="course-empty">Loading courses...</td></tr> :
-        filtered.map((course, index) => <tr key={course.courseId}><td>{index + 1}</td><td className="course-name">{course.courseName}</td><td>{course.feesAmount == null ? '—' : course.feesAmount.toLocaleString('en-IN')}</td><td>{course.feesChangeDate ? new Date(course.feesChangeDate).toLocaleDateString('en-GB') : '—'}</td><td>{course.installmentPercentage == null ? '—' : `${course.installmentPercentage}%`}</td>
+        filtered.map((course, index) => <tr key={course.courseId}><td>{index + 1}</td><td className="course-name">{course.courseName}</td><td>{course.feesAmount == null ? '—' : course.feesAmount.toLocaleString('en-IN')}</td><td>{dateInput(course.feesChangeDate) ? dateInput(course.feesChangeDate).split('-').reverse().join('/') : '—'}</td><td>{course.installmentPercentage == null ? '—' : `${course.installmentPercentage}%`}</td>
           <td><div className="course-view-actions"><Link className="course-view-link" to={`/main/course/${course.courseId}`}>View</Link><RowActionsMenu label={`Actions for ${course.courseName}`} actions={course.deletedAt ? (canRestore ? [{ label: 'Restore', onSelect: () => void restore(course) }] : []) : [
               ...(canUpdate ? [{ label: 'Edit', onSelect: () => openEdit(course) }] : []),
               ...(canDelete ? [{ label: 'Delete', danger: true, onSelect: () => void remove(course) }] : []),
