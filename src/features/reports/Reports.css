@@ -616,3 +616,14 @@ html[data-theme="dark"] .reports-page .filters select { background: rgba(9,23,40
   .reports-page .section { animation: none; }
   .reports-page .kpi { transition: none; }
 }
+
+/* Fit the filter grid to the available workspace rather than viewport width alone. */
+.reports-page .filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 8px;
+}
+.reports-page .report-header { margin-bottom: 12px; }
+.reports-page .filters label { min-width: 0; }
+.reports-page .filters input, .reports-page .filters select { width: 100%; min-width: 0; }
