@@ -1,3 +1,4 @@
+import { calendarInput, withSavedOption } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
@@ -66,6 +67,7 @@ export default function Lead() {
   const [dateTo, setDateTo] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingLeadId, setEditingLeadId] = useState(0);
+  const [originalLeadDate, setOriginalLeadDate] = useState<string | Date | null>(null);
   const [tab, setTab] = useState<'active' | 'deleted'>('active');
   const [showExport, setShowExport] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -147,6 +149,7 @@ export default function Lead() {
 
   function openCreate() {
     setEditingLeadId(0);
+    setOriginalLeadDate(null);
     setFormError('');
     setForm({
       candidateName: '', emailAddress: '', mobileNumber: '', trainingType: 'Online',
@@ -160,9 +163,13 @@ export default function Lead() {
     try {
       const raw = await leadApi.getById(lead.leadId);
       const item = normalizeLead(raw as any);
+      if (item.leadId !== lead.leadId) { setError('Saved lead could not be verified.'); return; }
+      const savedDate = calendarInput(item.leadDate);
+      if (!savedDate) { setError('Saved lead date could not be read.'); return; }
       setEditingLeadId(item.leadId);
+      setOriginalLeadDate(item.leadDate);
       setForm({ candidateName: item.candidateName, emailAddress: item.emailAddress, mobileNumber: item.mobileNumber,
-        trainingType: item.trainingType || 'Online', description: item.description, status: item.status || 'New', leadDate: localDateValue(new Date(item.leadDate)),
+        trainingType: item.trainingType, description: item.description, status: String(raw.status ?? ''), leadDate: savedDate,
         sourceId: item.sourceId, sourceName: item.sourceName || '' });
       setShowForm(true);
     } catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to load lead for editing.')); }
@@ -194,7 +201,8 @@ export default function Lead() {
     setSaving(true);
     try {
       const payload = {
-        ...form, leadDate: new Date(`${form.leadDate}T00:00:00`),
+        ...form, leadDate: editingLeadId && originalLeadDate && calendarInput(originalLeadDate) === form.leadDate
+          ? originalLeadDate : `${form.leadDate}T00:00:00`,
         status: editingLeadId ? form.status : 'New',
         sourceName: source.sourceName,
       };
@@ -303,10 +311,10 @@ export default function Lead() {
           <label>Candidate Name *<input required value={form.candidateName} onChange={(event) => setForm({ ...form, candidateName: event.target.value })} /></label>
           <label>Email Address *<input type="email" required value={form.emailAddress} onChange={(event) => setForm({ ...form, emailAddress: event.target.value })} /></label>
           <label>Mobile Number *<input required inputMode="numeric" maxLength={10} value={form.mobileNumber} onChange={(event) => setForm({ ...form, mobileNumber: event.target.value.replace(/\D/g, '').slice(0, 10) })} /></label>
-          <label>Training Type *<select value={form.trainingType} onChange={(event) => setForm({ ...form, trainingType: event.target.value })}><option>Online</option><option>Offline</option></select></label>
+          <label>Training Type *<select required value={form.trainingType} onChange={(event) => setForm({ ...form, trainingType: event.target.value })}><option value="">Select Training Type</option>{withSavedOption(['Online', 'Offline'], form.trainingType).map(option => <option key={option}>{option}</option>)}</select></label>
           <label>Lead Date<input type="date" value={form.leadDate} disabled /></label>
-          <label>Status *<select required value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>{STATUS_OPTIONS.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label>Lead Source *<select required disabled={loadingSources || Boolean(sourceError)} value={form.sourceId} onChange={(event) => setForm({ ...form, sourceId: Number(event.target.value) })}><option value={0}>{loadingSources ? 'Loading lead sources…' : 'Select Lead Source'}</option>{sources.map((source) => <option value={source.sourceId} key={source.sourceId}>{source.sourceName}</option>)}</select></label>
+          <label>Status *<select required value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="">Select Status</option>{withSavedOption(STATUS_OPTIONS, form.status).map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label>Lead Source *<select required disabled={loadingSources || Boolean(sourceError)} value={form.sourceId} onChange={(event) => setForm({ ...form, sourceId: Number(event.target.value) })}><option value={0}>{loadingSources ? 'Loading lead sources…' : 'Select Lead Source'}</option>{editingLeadId > 0 && form.sourceId > 0 && !sources.some(item => Number(item.sourceId) === form.sourceId) && <option value={form.sourceId}>{form.sourceName || 'Saved source #' + form.sourceId} (unavailable)</option>}{sources.map((source) => <option value={source.sourceId} key={source.sourceId}>{source.sourceName}</option>)}</select></label>
           <label className="lead-full-field">Description<textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
         </div>
         {sourceError && <div className="lead-alert" role="alert">{sourceError} <button type="button" disabled={loadingSources || saving} onClick={() => void loadData()}>Retry sources</button></div>}
