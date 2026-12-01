@@ -24,6 +24,7 @@ export default function CourseMapping() {
   const [coursesError, setCoursesError] = useState('');
   const [topicsError, setTopicsError] = useState('');
   const [mappingLoading, setMappingLoading] = useState(false);
+  const [loadedCourseId, setLoadedCourseId] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useAutoDismissMessage();
   const [success, setSuccess] = useAutoDismissMessage();
@@ -65,6 +66,7 @@ export default function CourseMapping() {
   }
 
   useEffect(() => {
+    setLoadedCourseId(0);
     if (!courseId) {
       setMappings([]);
       setSelectedTopicIds([]);
@@ -78,6 +80,7 @@ export default function CourseMapping() {
       .then(items => {
         if (!active) return;
         setMappings(items);
+        setLoadedCourseId(courseId);
         setSelectedTopicIds([...new Set(items.filter(item => !item.isDeleted).map(item => item.topicId))]);
       })
       .catch(requestError => {
@@ -108,6 +111,10 @@ export default function CourseMapping() {
     event.preventDefault();
     if (!courseId || selectedTopicIds.length === 0) {
       setError('Select a course and at least one topic.');
+      return;
+    }
+    if (loadedCourseId !== courseId) {
+      setError('Course mappings must load successfully before saving.');
       return;
     }
     const knownIds = new Set(topics.filter(item => !item.isDeleted).map(item => item.topicId));
@@ -207,7 +214,7 @@ export default function CourseMapping() {
         </label>
       </div>
 
-      <p className="dt-muted" role="status">{!courseId ? 'Select a course to manage topics.' : mappingLoading ? 'Loading mappings…' : hasUnsavedChanges ? 'Unsaved topic selections' : 'No pending selection changes'}{selectedCourse ? ` · ${selectedCourse.courseName}` : ''}</p>
+      <p className="dt-muted" role="status">{!courseId ? 'Select a course to manage topics.' : mappingLoading ? 'Loading mappings…' : loadedCourseId !== courseId ? 'Mappings unavailable; reload or reselect the course.' : hasUnsavedChanges ? 'Unsaved topic selections' : 'No pending selection changes'}{selectedCourse ? ` · ${selectedCourse.courseName}` : ''}</p>
       <div className="dt-split dt-mapping-layout">
         <div className="dt-panel">
           <h2>Choose Topics</h2>
@@ -221,14 +228,14 @@ export default function CourseMapping() {
                 : matchingTopics.length === 0 && !topicsError ? <p className="dt-muted">No active topics found.</p>
                   : matchingTopics.map(topic => <label key={topic.topicId} className={`dt-topic-checkbox dt-mapping-topic-card${selectedTopicIds.includes(topic.topicId) ? ' is-selected' : ''}`}>
                     <input type="checkbox" checked={selectedTopicIds.includes(topic.topicId)}
-                      disabled={!courseId || mappingLoading || saving}
+                      disabled={!courseId || loadedCourseId !== courseId || mappingLoading || saving}
                       onChange={() => toggleTopic(topic.topicId)} />
                     <span><strong>{topic.topicName}</strong></span>
                   </label>)}
             </div>
             <div className="dt-form-actions">
               <button type="submit" className="dt-primary"
-                disabled={!courseId || topicsLoading || mappingLoading || saving || topics.length === 0}>
+                disabled={!courseId || loadedCourseId !== courseId || topicsLoading || mappingLoading || saving || topics.length === 0}>
                 {saving ? 'Saving…' : 'Save Mapping'}
               </button>
             </div>
@@ -238,7 +245,7 @@ export default function CourseMapping() {
         <div className="dt-panel">
           <div className="dt-panel-header">
             <div>
-              <h2>Mapped Topics ({activeMappings.length})</h2>
+              <h2>Mapped Topics ({loadedCourseId === courseId && courseId ? activeMappings.length : '—'})</h2>
               <p>{selectedCourse ? selectedCourse.courseName : 'Select a course.'}</p>
             </div>
             <label className="dt-check"><input type="checkbox" checked={showDeleted}
@@ -246,6 +253,7 @@ export default function CourseMapping() {
           </div>
           {mappingLoading ? <p className="dt-muted">Loading mappings…</p>
             : !courseId ? <p className="dt-muted">Select a course first.</p>
+            : loadedCourseId !== courseId ? <p className="dt-muted">Mappings could not be loaded.</p>
             : visibleMappings.length === 0 ? <p className="dt-muted">No topics mapped to this course.</p>
               : <div className="dt-table-wrap"><table className="dt-table">
                 <thead><tr><th>Mapping ID</th><th>Topic</th><th>Actions</th></tr></thead>
