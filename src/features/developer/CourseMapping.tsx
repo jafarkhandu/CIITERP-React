@@ -95,6 +95,8 @@ export default function CourseMapping() {
     !item.isDeleted && item.topicName.toLowerCase().includes(search.trim().toLowerCase())),
   [topics, search]);
   const selectedCourse = courses.find(item => item.courseId === courseId);
+  const savedTopicIds = new Set(activeMappings.map(item => item.topicId));
+  const hasUnsavedChanges = selectedTopicIds.length !== savedTopicIds.size || selectedTopicIds.some(id => !savedTopicIds.has(id));
 
   function toggleTopic(topicId: number) {
     setSelectedTopicIds(current => current.includes(topicId)
@@ -192,6 +194,7 @@ export default function CourseMapping() {
           <select aria-label="Choose course" value={courseId || ''}
             disabled={coursesLoading || Boolean(coursesError) || saving}
             onChange={event => {
+              if (hasUnsavedChanges && !window.confirm('Discard unsaved topic selections and switch course?')) return;
               setError('');
               setSuccess('');
               setCourseId(Number(event.target.value));
@@ -204,6 +207,7 @@ export default function CourseMapping() {
         </label>
       </div>
 
+      <p className="dt-muted" role="status">{!courseId ? 'Select a course to manage topics.' : mappingLoading ? 'Loading mappings…' : hasUnsavedChanges ? 'Unsaved topic selections' : 'No pending selection changes'}{selectedCourse ? ` · ${selectedCourse.courseName}` : ''}</p>
       <div className="dt-split dt-mapping-layout">
         <div className="dt-panel">
           <h2>Choose Topics</h2>
@@ -241,6 +245,7 @@ export default function CourseMapping() {
               onChange={event => setShowDeleted(event.target.checked)} /> Show deleted</label>
           </div>
           {mappingLoading ? <p className="dt-muted">Loading mappings…</p>
+            : !courseId ? <p className="dt-muted">Select a course first.</p>
             : visibleMappings.length === 0 ? <p className="dt-muted">No topics mapped to this course.</p>
               : <div className="dt-table-wrap"><table className="dt-table">
                 <thead><tr><th>Mapping ID</th><th>Topic</th><th>Actions</th></tr></thead>
