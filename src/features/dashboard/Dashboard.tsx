@@ -385,6 +385,8 @@ export default function Dashboard() {
   }, [loadDashboard]);
 
   const roleLabel = session.roleName || session.roles.join(' · ') || 'User';
+  const rawName = session.employeeName.trim();
+  const displayName = rawName && !/^(string|null|undefined)$/i.test(rawName) ? rawName : 'there';
   const hasLiveData = snapshot.metrics.length > 0;
   const chartMax = Math.max(...snapshot.pipeline.map((item) => item.value), 1);
   const paymentMax = Math.max(...snapshot.paymentModes.map((item) => item.value), 1);
@@ -394,7 +396,7 @@ export default function Dashboard() {
       <section className="dashboard-welcome">
         <div className="dashboard-welcome-copy">
           <span className="dashboard-eyebrow">CIIT ERP · WORKSPACE OVERVIEW</span>
-          <h1>Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, {session.employeeName || 'there'}.</h1>
+          <h1>Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, {displayName}.</h1>
           <p>Your {roleLabel} workspace at a glance{session.branch ? ` · ${session.branch}` : ''}.</p>
           <div className="dashboard-welcome-meta">
             <span><i className="bi bi-shield-check" aria-hidden="true" /> Role-based overview</span>
@@ -422,7 +424,7 @@ export default function Dashboard() {
 
       <div className="dashboard-section-heading">
         <div><span>AT A GLANCE</span><h2>{isAdmin ? 'Organization overview' : `${roleLabel} overview`}</h2></div>
-        <small>{loading ? 'Updating figures…' : 'Figures from available module records'}</small>
+        <small>{loading ? 'Updating figures…' : 'Available records · no date filter'}</small>
       </div>
 
       {loading && !hasLiveData ? (
