@@ -1,3 +1,4 @@
+import { withSavedOption } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
@@ -81,6 +82,7 @@ export default function StudentPayments() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useAutoDismissMessage();
   const [editingPaymentId, setEditingPaymentId] = useState(0);
+  const [originalPaymentDate, setOriginalPaymentDate] = useState('');
   const [studentId, setStudentId] = useState(0);
   const [registrationId, setRegistrationId] = useState(0);
   const [paymentForm, setPaymentForm] = useState({ paymentDate: dateKey(new Date()), paymentAmount: 0, paymentMode: 'Cash', paymentDescription: '' });
@@ -276,20 +278,48 @@ export default function StudentPayments() {
     resetFee();
     const revision = feeRevision.current;
     setEditingPaymentId(payment.paymentId);
-    setRegistrationId(Number(payment.registrationId || 0));
-    setStudentId(Number(payment.studentId || 0));
-    setPaymentForm({
-      paymentDate: dateKey(payment.paymentDate) || dateKey(new Date()),
-      paymentAmount: Number(payment.paymentAmount) || 0,
-      paymentMode: payment.paymentMode || 'Cash',
-      paymentDescription: payment.paymentDescription || '',
-    });
+    setOriginalPaymentDate('');
+    setRegistrationId(0);
+    setStudentId(0);
+    setPaymentForm({ paymentDate: '', paymentAmount: 0, paymentMode: '', paymentDescription: '' });
     setModal('edit');
-
     setFeeLoading(true);
+
+    let linkedRegistrationId: number;
+    try {
+      const details = await studentApi.getPaymentById(payment.paymentId);
+      if (feeRevision.current !== revision) return;
+      const id = Number(pick(details, 'paymentId', 'payment_id', 'payment_Id', 'PaymentId') ?? payment.paymentId);
+      linkedRegistrationId = Number(pick(details, 'registrationId', 'registration_id', 'registration_Id') ?? payment.registrationId ?? 0);
+      const savedDate = String(pick(details, 'paymentDate', 'payment_date', 'payment_Date') ?? '');
+      const amount = Number(pick(details, 'paymentAmount', 'payment_amount', 'payment_Amount'));
+      const mode = String(pick(details, 'paymentMode', 'payment_mode', 'payment_Mode') ?? '');
+      if (id !== payment.paymentId || !Number.isSafeInteger(linkedRegistrationId) || linkedRegistrationId <= 0 ||
+          !dateKey(savedDate) || !Number.isFinite(amount) || amount <= 0 || !mode) {
+        setError('Saved payment details could not be verified. Refresh before editing.');
+        setFeeLoading(false);
+        return;
+      }
+      setOriginalPaymentDate(savedDate);
+      setRegistrationId(linkedRegistrationId);
+      setStudentId(Number(pick(details, 'studentId', 'student_id', 'student_Id') ?? payment.studentId ?? 0));
+      setPaymentForm({
+        paymentDate: dateKey(savedDate),
+        paymentAmount: amount,
+        paymentMode: mode,
+        paymentDescription: String(details.paymentDescription ?? pick(details, 'payment_description', 'payment_Description') ?? ''),
+      });
+    } catch (cause) {
+      if (feeRevision.current === revision) {
+        setError(apiErrorMessage(cause, 'Saved payment could not be loaded. Refresh before editing.'));
+        setFeeLoading(false);
+      }
+      return;
+    }
+
     const availableRegistrations = await loadRegistrations();
     if (feeRevision.current !== revision) return;
-    const registration = availableRegistrations?.find((item) => item.registrationId === Number(payment.registrationId || 0));
+    const registration = availableRegistrations?.find((item) => item.registrationId === linkedRegistrationId);
     if (!registration) {
       setFeeLoading(false);
       setError('The linked course registration is not available. Refresh the payment page before editing this record.');
@@ -302,13 +332,14 @@ export default function StudentPayments() {
   async function updatePayment(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
+    if (!paymentForm.paymentMode.trim()) { setError('Select a payment mode.'); return; }
     if (!paymentForm.paymentDate || paymentForm.paymentDate > dateKey(new Date())) {
       setError('Payment date cannot be in the future.');
       return;
     }
     const payment = payments.find((item) => item.paymentId === editingPaymentId);
     const registration = registrations.find((item) => item.registrationId === registrationId);
-    if (paymentStatus !== 'ready' || !payment || !registration || !fee) {
+    if (paymentStatus !== 'ready' || !payment || !registration || !fee || feeLoading || Number(payment.registrationId) !== registrationId) {
       setError('Payment, course registration, or fee details are unavailable. Refresh and try again.');
       return;
     }
@@ -324,7 +355,8 @@ export default function StudentPayments() {
 
     const payload: PaymentRequest = {
       ...paymentForm,
-      paymentDate: `${paymentForm.paymentDate}T00:00:00`,
+      paymentDate: dateKey(originalPaymentDate) === paymentForm.paymentDate
+        ? originalPaymentDate : `${paymentForm.paymentDate}T00:00:00`,
       registrationId,
     };
 
@@ -425,7 +457,7 @@ export default function StudentPayments() {
       <div className="col-12"><label className="form-label">Description</label><input className="form-control" value={paymentForm.paymentDescription} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentDescription: e.target.value }))} placeholder="Installment / payment note" /></div>
     </div>{error && <div className="alert alert-danger mt-3">{error}</div>}<div className="d-flex justify-content-end gap-2 mt-4"><button type="button" className="btn btn-light" disabled={saving} onClick={() => closePaymentForm(null)}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving || feeLoading || paymentStatus !== 'ready' || registrationStatus !== 'ready' || !fee}>{saving ? 'Saving...' : 'Save Payment'}</button></div></form></div></div></div></div></div>, document.body)}
 
-    {modal === 'edit' && createPortal(<div className="ciit-modal-backdrop" onMouseDown={() => !saving && closePaymentForm('receipts')}><div className="ciit-modal-window" role="dialog" aria-modal="true" aria-labelledby="edit-payment-title" onMouseDown={(e) => e.stopPropagation()}><div className="ciit-modal-dialog" style={{ maxWidth: 650 }}><div className="modal-content ciit-glass-modal"><div className="modal-header"><div><span className="ciit-modal-kicker">CIIT · ACCOUNTS</span><h2 className="modal-title fs-5" id="edit-payment-title">Edit Payment #{editingPaymentId}</h2><p className="small text-muted mb-0">Update the payment details for the existing course registration.</p></div><button className="btn-close" type="button" onClick={() => !saving && closePaymentForm('receipts')} aria-label="Close" /></div><div className="modal-body"><div className="ciit-fee-summary mb-3"><span>Student<strong>{payments.find((p) => p.paymentId === editingPaymentId)?.studentName || 'Student'}</strong></span><span>Registration<strong>#{registrationId || '—'}</strong></span><span>Course Fee<strong>{fee ? money(fee.finalFees) : '—'}</strong></span></div>{feeLoading && <div className="small text-muted mb-3">Verifying course balance...</div>}<form onSubmit={updatePayment}><div className="row g-3"><div className="col-md-6"><label className="form-label">Amount *</label><input type="number" min="0.01" step="0.01" required className="form-control" value={paymentForm.paymentAmount || ''} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentAmount: Number(e.target.value) }))} /></div><div className="col-md-6"><label className="form-label">Payment Date *</label><input type="date" required max={dateKey(new Date())} className="form-control" value={paymentForm.paymentDate} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentDate: e.target.value }))} /></div><div className="col-md-6"><label className="form-label">Payment Mode *</label><select required className="form-select" value={paymentForm.paymentMode} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentMode: e.target.value }))}><option>Cash</option><option>UPI</option><option>Online</option><option>Card</option><option>Bank Transfer</option><option>Cheque</option></select></div><div className="col-12"><label className="form-label">Description</label><textarea className="form-control" rows={2} value={paymentForm.paymentDescription} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentDescription: e.target.value }))} /></div></div>{error && <div className="alert alert-danger mt-3" role="alert">{error}</div>}<div className="d-flex justify-content-end gap-2 mt-4"><button type="button" className="btn btn-light" disabled={saving} onClick={() => closePaymentForm('receipts')}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving || feeLoading || !fee || paymentStatus !== 'ready'}>{saving ? 'Saving...' : 'Save Changes'}</button></div></form></div></div></div></div></div>, document.body)}
+    {modal === 'edit' && createPortal(<div className="ciit-modal-backdrop" onMouseDown={() => !saving && closePaymentForm('receipts')}><div className="ciit-modal-window" role="dialog" aria-modal="true" aria-labelledby="edit-payment-title" onMouseDown={(e) => e.stopPropagation()}><div className="ciit-modal-dialog" style={{ maxWidth: 650 }}><div className="modal-content ciit-glass-modal"><div className="modal-header"><div><span className="ciit-modal-kicker">CIIT · ACCOUNTS</span><h2 className="modal-title fs-5" id="edit-payment-title">Edit Payment #{editingPaymentId}</h2><p className="small text-muted mb-0">Update the payment details for the existing course registration.</p></div><button className="btn-close" type="button" onClick={() => !saving && closePaymentForm('receipts')} aria-label="Close" /></div><div className="modal-body"><div className="ciit-fee-summary mb-3"><span>Student<strong>{payments.find((p) => p.paymentId === editingPaymentId)?.studentName || 'Student'}</strong></span><span>Registration<strong>#{registrationId || '—'}</strong></span><span>Course Fee<strong>{fee ? money(fee.finalFees) : '—'}</strong></span></div>{feeLoading && <div className="small text-muted mb-3">Verifying course balance...</div>}<form onSubmit={updatePayment}><div className="row g-3"><div className="col-md-6"><label className="form-label">Amount *</label><input type="number" min="0.01" step="0.01" required className="form-control" value={paymentForm.paymentAmount || ''} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentAmount: Number(e.target.value) }))} /></div><div className="col-md-6"><label className="form-label">Payment Date *</label><input type="date" required max={dateKey(new Date())} className="form-control" value={paymentForm.paymentDate} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentDate: e.target.value }))} /></div><div className="col-md-6"><label className="form-label">Payment Mode *</label><select required className="form-select" value={paymentForm.paymentMode} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentMode: e.target.value }))}><option value="">Select payment mode</option>{withSavedOption(['Cash', 'UPI', 'Online', 'Card', 'Bank Transfer', 'Cheque'], paymentForm.paymentMode).map(option => <option key={option}>{option}</option>)}</select></div><div className="col-12"><label className="form-label">Description</label><textarea className="form-control" rows={2} value={paymentForm.paymentDescription} onChange={(e) => setPaymentForm((p) => ({ ...p, paymentDescription: e.target.value }))} /></div></div>{error && <div className="alert alert-danger mt-3" role="alert">{error}</div>}<div className="d-flex justify-content-end gap-2 mt-4"><button type="button" className="btn btn-light" disabled={saving} onClick={() => closePaymentForm('receipts')}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving || feeLoading || !fee || paymentStatus !== 'ready'}>{saving ? 'Saving...' : 'Save Changes'}</button></div></form></div></div></div></div></div>, document.body)}
 
     {modal === 'details' && detailPayment && createPortal(<div className="ciit-modal-backdrop" onMouseDown={() => setModal('receipts')}><div className="ciit-modal-window" role="dialog" aria-modal="true" aria-labelledby="payment-details-title" onMouseDown={(e) => e.stopPropagation()}><div className="ciit-modal-dialog" style={{ maxWidth: 720 }}><div className="modal-content ciit-glass-modal"><div className="modal-header"><div><span className="ciit-modal-kicker">PAYMENT INFORMATION</span><h2 className="modal-title fs-5" id="payment-details-title">Payment #{detailPayment.paymentId}</h2><p className="small text-muted mb-0">Read-only transaction details from the payment record.</p></div><button className="btn-close" type="button" onClick={() => setModal('receipts')} aria-label="Close" /></div><div className="modal-body">{detailsLoading && <div className="text-muted small mb-3">Refreshing payment details...</div>}{detailsError && <div className="alert alert-warning py-2" role="status">{detailsError}</div>}<div className="row g-3">{[['Student', [detailPayment.studentName, detailPayment.lastName].filter(Boolean).join(' ')], ['Student ID', detailPayment.studentId], ['Registration', detailPayment.registrationCode || detailPayment.registrationId], ['Course', detailPayment.courseName], ['Payment Date', dateLabel(detailPayment.paymentDate)], ['Amount', money(detailPayment.paymentAmount)], ['Payment Mode', detailPayment.paymentMode], ['Description', detailPayment.paymentDescription], ['Branch', detailPayment.branchName]].map(([label, value]) => <div className="col-sm-6" key={String(label)}><div className="ciit-detail-field"><small>{String(label)}</small><strong>{value == null || value === '' ? '—' : String(value)}</strong></div></div>)}</div><div className="d-flex justify-content-end gap-2 mt-4"><button type="button" className="btn btn-secondary" onClick={() => setModal('receipts')}>Close</button><button type="button" className="btn btn-primary" onClick={() => void openEditPayment(detailPayment)}>Edit Payment</button></div></div></div></div></div></div>, document.body)}
 
