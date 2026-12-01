@@ -223,6 +223,8 @@ export default function MainLayout() {
 
   const pageTitle = getPageTitle(location.pathname);
   const displayRole = roleNames.length > 0 ? roleNames.join(' · ') : 'User';
+  const rawName = session.employeeName.trim();
+  const displayName = rawName && !/^(string|null|undefined)$/i.test(rawName) ? rawName : displayRole;
 
   return (
     <div className={'cmp-main-layout ciit-app-shell' + (isSidebarCollapsed ? ' is-sidebar-collapsed' : '')}>
@@ -270,7 +272,7 @@ export default function MainLayout() {
           {isTrainerPortal && (
             <label className="ciit-portal-topbar-picker">
               <span>Trainer</span>
-              <select aria-label="Select trainer" value={portalTrainerId || ''} onChange={event => setPortalTrainerId(Number(event.target.value))}>
+              <select id="ciit-trainer-selector" aria-label="Select trainer" value={portalTrainerId || ''} onChange={event => setPortalTrainerId(Number(event.target.value))}>
                 <option value="">Select trainer</option>
                 {portalTrainers.map(trainer => <option key={trainer.employeeId} value={trainer.employeeId}>{trainer.name}</option>)}
               </select>
@@ -279,7 +281,7 @@ export default function MainLayout() {
           {isStudentPortal && (
             <label className="ciit-portal-topbar-picker">
               <span>Student</span>
-              <select aria-label="Select registered student" value={portalStudentId || ''} onChange={event => setPortalStudentId(Number(event.target.value))}>
+              <select id="ciit-student-selector" aria-label="Select registered student" value={portalStudentId || ''} onChange={event => setPortalStudentId(Number(event.target.value))}>
                 <option value="">Select student</option>
                 {portalStudents.map(student => <option key={student.studentId} value={student.studentId}>{student.name}</option>)}
               </select>
@@ -305,9 +307,9 @@ export default function MainLayout() {
               aria-expanded={showProfileMenu}
               aria-haspopup="menu"
             >
-              <span className="top-profile-avatar">{getInitials(session.employeeName)}</span>
+              <span className="top-profile-avatar">{getInitials(displayName)}</span>
               <span className="top-profile-copy">
-                <strong className="top-profile-name">{session.employeeName || 'User'}</strong>
+                <strong className="top-profile-name">{displayName}</strong>
                 <small>{displayRole}</small>
               </span>
               <i className="bi bi-chevron-down profile-chevron" aria-hidden="true" />
@@ -342,9 +344,9 @@ export default function MainLayout() {
 
         <aside id="ciit-main-sidebar" className="ciit-shell-sidebar" aria-label="Main navigation">
           <div className="ciit-sidebar-user">
-            <div className="ciit-sidebar-avatar">{getInitials(session.employeeName)}</div>
+            <div className="ciit-sidebar-avatar">{getInitials(displayName)}</div>
             <div className="ciit-sidebar-user-copy">
-              <strong>{session.employeeName || 'Welcome'}</strong>
+              <strong>{displayName}</strong>
               <small>{displayRole}</small>
             </div>
           </div>
