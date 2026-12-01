@@ -31,6 +31,15 @@ const idOf = (row: Row) => Number(read(row, 'batch_id', 'batchId', 'BatchId', 'i
 const deleted = (row: Row) => Boolean(read(row, 'is_deleted', 'isDeleted', 'deleted', 'deletedAt', 'deleted_at')) || read(row, 'is_active', 'isActive') === false;
 const formatDate = (value: unknown) => value && !Number.isNaN(new Date(String(value)).getTime()) ? new Date(String(value)).toLocaleDateString('en-GB') : '—';
 const dateInput = (value: unknown) => value ? String(value).slice(0, 10) : '';
+
+// Batch boundaries are calendar dates, not instants in UTC.
+const batchDatePayload = (value: string) => `${value}T00:00:00`;
+const formatBatchDate = (value: unknown): string => {
+  const date = dateInput(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return formatDate(value);
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}`;
+};
 const localMidnightIso = (value: string) => {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(year, month - 1, day, 0, 0, 0, 0).toISOString();
@@ -389,7 +398,7 @@ export default function BatchManagement() {
     }
     const payload: CreateBatchRequest = {
       ...form, batch_name: form.batch_name.trim(), topic_id: Number(form.topic_id), employee_id: Number(form.employee_id),
-      branch_id: Number(form.branch_id), start_date: localMidnightIso(form.start_date), end_date: localMidnightIso(form.end_date),
+      branch_id: Number(form.branch_id), start_date: batchDatePayload(form.start_date), end_date: batchDatePayload(form.end_date),
       batch_time: `${time12(startTime)} - ${time12(endTime)}`, playlist_title: form.playlist_title.trim(), playlist_key: form.playlist_key.trim(),
     };
     const previousBatch = editingBatchId
@@ -946,7 +955,7 @@ export default function BatchManagement() {
       <div className="batch-tabs"><button type="button" className={tab === 'active' ? 'active' : ''} onClick={() => setTab('active')}>Active Batches <span>{active.length}</span></button><button type="button" className={tab === 'deleted' ? 'active' : ''} onClick={() => setTab('deleted')}>Deleted Batches <span>{removed.length}</span></button></div>
       <section className="batch-table-card"><div className="batch-table-heading"><div><h2>{tab === 'active' ? 'Active Batches' : 'Deleted Batches'}</h2><p>Batch overview and quick actions</p></div><span className="batch-count">{displayed.length} records</span></div>
         <div className="batch-table-scroll"><table className="batch-table"><thead><tr><th>#</th><th>Batch Name</th><th>Topic Name</th><th>Trainer Name</th><th>Start Date</th><th>End Date</th><th>Batch Time</th><th># Students</th><th>Action</th></tr></thead><tbody>
-          {loading ? <tr><td colSpan={9} className="batch-empty">Loading batches...</td></tr> : pageRows.map((row, i) => <tr key={row.batchId}><td>{pagination.firstRow + i}</td><td><strong>{row.batchName}</strong><small>ID: {row.batchId}</small></td><td>{String(read(row, 'topic_name', 'topicName') ?? `Topic #${read(row, 'topic_id', 'topicId') ?? '—'}`)}</td><td>{String(read(row, 'employee_name', 'employeeName') ?? `Employee #${read(row, 'employee_id', 'employeeId') ?? '—'}`)}</td><td>{formatDate(read(row, 'start_date', 'startDate'))}</td><td>{formatDate(read(row, 'end_date', 'endDate'))}</td><td>{String(read(row, 'batch_time', 'batchTime') ?? '—')}</td><td><span className="batch-student-count" aria-label={loadingCounts ? 'Loading student count' : undefined}>{loadingCounts ? '…' : counts[row.batchId] ?? '—'}</span></td><td>
+          {loading ? <tr><td colSpan={9} className="batch-empty">Loading batches...</td></tr> : pageRows.map((row, i) => <tr key={row.batchId}><td>{pagination.firstRow + i}</td><td><strong>{row.batchName}</strong><small>ID: {row.batchId}</small></td><td>{String(read(row, 'topic_name', 'topicName') ?? `Topic #${read(row, 'topic_id', 'topicId') ?? '—'}`)}</td><td>{String(read(row, 'employee_name', 'employeeName') ?? `Employee #${read(row, 'employee_id', 'employeeId') ?? '—'}`)}</td><td>{formatBatchDate(read(row, 'start_date', 'startDate'))}</td><td>{formatBatchDate(read(row, 'end_date', 'endDate'))}</td><td>{String(read(row, 'batch_time', 'batchTime') ?? '—')}</td><td><span className="batch-student-count" aria-label={loadingCounts ? 'Loading student count' : undefined}>{loadingCounts ? '…' : counts[row.batchId] ?? '—'}</span></td><td>
               <div className="batch-actions batch-list-actions" role="group" aria-label={`Actions for batch ${row.batchName}`}>
                 {tab === 'active' ? (
                   <>
@@ -994,8 +1003,8 @@ export default function BatchManagement() {
           <div><dt>Trainer</dt><dd>{String(read(detailsBatch, 'employee_name', 'employeeName') ?? '—')}</dd></div>
           <div><dt>Branch</dt><dd>{String(read(detailsBatch, 'branch_name', 'branchName') ?? '—')}</dd></div>
           <div><dt>Students</dt><dd>{loadingCounts ? 'Loading…' : counts[detailsBatch.batchId] ?? 'Not available'}</dd></div>
-          <div><dt>Start Date</dt><dd>{formatDate(read(detailsBatch, 'start_date', 'startDate'))}</dd></div>
-          <div><dt>End Date</dt><dd>{formatDate(read(detailsBatch, 'end_date', 'endDate'))}</dd></div>
+          <div><dt>Start Date</dt><dd>{formatBatchDate(read(detailsBatch, 'start_date', 'startDate'))}</dd></div>
+          <div><dt>End Date</dt><dd>{formatBatchDate(read(detailsBatch, 'end_date', 'endDate'))}</dd></div>
           <div><dt>Batch Time</dt><dd>{String(read(detailsBatch, 'batch_time', 'batchTime') ?? '—')}</dd></div>
           <div><dt>Status</dt><dd>{deleted(detailsBatch) ? 'Deleted' : 'Active'}</dd></div>
           <div><dt>Playlist Title</dt><dd>{String(read(detailsBatch, 'playlist_title', 'playlistTitle') ?? '—')}</dd></div>
