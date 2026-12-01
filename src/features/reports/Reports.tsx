@@ -233,11 +233,11 @@ export default function Reports() {
   const exportExcel = async (kind: ReportKind) => {
     const { writeExcelFile } = await import('@/core/exportExcel');
     const rows = kind === 'lead' ? latestLeadFollowups.map((row, index) => ({
-      SR: index + 1, 'Lead ID': row.leadId, Candidate: row.candidateName, Counsellor: row.followUpBy,
+      SR: index + 1, 'Lead ID': row.leadId, Candidate: row.candidateName, Counselor: row.followUpBy,
       'Last Follow-up': formatDate(row.followUpDate), Status: row.status || '', 'Last Follow-up Comment': row.description || '',
       'Next Follow-up': formatDate(row.nextFollowupDate),
     })) : latestEnquiryFollowups.map((row, index) => ({
-      SR: index + 1, Candidate: row.candidateName, Counsellor: row.followUpBy,
+      SR: index + 1, Candidate: row.candidateName, Counselor: row.followUpBy,
       'Last Follow-up': formatDate(row.followUpDate ?? row.followupDate), 'Last Follow-up Comment': row.description || '',
     }));
     writeExcelFile(rows, kind === 'lead' ? 'Lead Follow-up' : 'Enquiry Follow-up',
@@ -343,7 +343,7 @@ export default function Reports() {
       )}
       {leadFollowupStatus !== 'ready' ? <PendingSection label="lead follow-up report" status={leadFollowupStatus} /> : (
         <section className="section">
-          <div className="section-title"><div><h2>2. Lead Follow-up Report</h2><p>Latest follow-up per lead. Date and counselor filters apply; exports cover this section.</p></div>{exportActions('lead')}</div>
+          <div className="section-title"><div><h2>2. Lead Follow-up Report</h2><p>Latest follow-up per lead. Date and counselor filters apply; exports include the latest follow-up table only.</p></div>{exportActions('lead')}</div>
           <div className="kpi-grid follow-kpis">
             <Kpi label="Total Follow-ups" value={filteredLeadFollowups.length} /><Kpi label="Completed" value={leadFollowupCompleted} /><Kpi label="Pending" value={leadFollowupPending} /><Kpi label="Overdue" value={leadFollowupOverdue} /><Kpi label="Lost / Not Interested" value={leadFollowupLost} />
           </div>
@@ -356,7 +356,7 @@ export default function Reports() {
       )}
       {enquiryFollowupStatus !== 'ready' ? <PendingSection label="enquiry follow-up report" status={enquiryFollowupStatus} /> : (
         <section className="section">
-          <div className="section-title"><div><h2>3. Enquiry Follow-up Report</h2><p>Latest follow-up per enquiry. Date and counselor filters apply; exports cover this section.</p></div>{exportActions('enquiry')}</div>
+          <div className="section-title"><div><h2>3. Enquiry Follow-up Report</h2><p>Latest follow-up per enquiry. Date and counselor filters apply; exports include the latest follow-up table only.</p></div>{exportActions('enquiry')}</div>
           <div className="kpi-grid follow-kpis"><Kpi label="Total Recorded" value={filteredEnquiryFollowups.length} /><Kpi label="Upcoming" value={enquiryFollowupUpcoming} /><Kpi label="Past / Recorded" value={enquiryFollowupPast} /></div>
           <ReportTable columns={['SR', 'Candidate', 'Counselor', 'Last Follow-up', 'Last Follow-up Comment']} rows={latestEnquiryFollowups.map((row, index) => [index + 1, row.candidateName || '—', row.followUpBy || '—', formatDate(row.followUpDate ?? row.followupDate), row.description || '—'])} />
         </section>
@@ -369,7 +369,7 @@ export default function Reports() {
       )}
       {counsellorStatus !== 'ready' ? <PendingSection label="counsellor performance" status={counsellorStatus} /> : (
         <section className="section">
-          <div className="section-title"><div><h2>5. Counselor Performance</h2><p>Follow-up activity by authorized counselor / super user.</p></div></div>
+          <div className="section-title"><div><h2>5. Counselor Performance</h2><p>Follow-up activity by authorized counselors and super users; date and counselor filters apply.</p></div></div>
           <ReportTable columns={['Counselor', 'Total Follow-ups', 'Completed (Lead)', 'Lost (Lead)']} rows={counsellorRows.map((row) => [row.name, row.total, row.completed, row.lost])} />
         </section>
       )}
