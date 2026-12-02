@@ -392,7 +392,7 @@ export default function Dashboard() {
   const paymentMax = Math.max(...snapshot.paymentModes.map((item) => item.value), 1);
 
   return (
-    <main className="dashboard-page">
+    <main className={`dashboard-page${roles.includes('superuser') ? ' dashboard-super-user' : ''}`}>
       <section className="dashboard-welcome">
         <div className="dashboard-welcome-copy">
           <span className="dashboard-eyebrow">CIIT ERP · WORKSPACE OVERVIEW</span>
@@ -429,7 +429,7 @@ export default function Dashboard() {
 
       {loading && !hasLiveData ? (
         <div className="dashboard-metric-grid" aria-label="Loading dashboard metrics">
-          {Array.from({ length: 4 }, (_, index) => <div className="dashboard-metric-skeleton" key={index} />)}
+          {Array.from({ length: roles.includes('superuser') ? 6 : 4 }, (_, index) => <div className="dashboard-metric-skeleton" key={index} />)}
         </div>
       ) : hasLiveData ? (
         <div className="dashboard-metric-grid">
