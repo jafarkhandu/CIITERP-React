@@ -568,35 +568,39 @@ export default function Dashboard() {
         </section>
       )}
 
-      {snapshot.batches.length > 0 && (
-        <section className="dashboard-panel dashboard-batches-panel">
-          <div className="dashboard-panel-heading"><div><span>TRAINING WORKSPACE</span><h3>{isTrainer ? 'Your assigned batches' : 'Batch overview'}</h3></div><Link to={isTrainer ? '/main/trainer' : '/main/batch'}>View all <i className="bi bi-arrow-up-right" /></Link></div>
-          <div className="dashboard-batch-list">
-            {snapshot.batches.map((batch) => (
-              <Link to={batch.route === '/main/trainer' ? `/main/trainer/batches/${batch.id}` : batch.route} className="dashboard-batch-row" key={batch.id}>
-                <span className="dashboard-batch-icon"><i className="bi bi-collection" aria-hidden="true" /></span>
-                <span className="dashboard-batch-copy"><strong>{batch.name}</strong><small>{batch.course}</small></span>
-                <span className="dashboard-batch-count">{formatCount(batch.students)} students</span>
-                <i className="bi bi-chevron-right dashboard-batch-arrow" aria-hidden="true" />
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {snapshot.recentPayments.length > 0 && (
-        <section className="dashboard-panel dashboard-recent-panel">
-          <div className="dashboard-panel-heading"><div><span>RECENT ACTIVITY</span><h3>Latest payments</h3></div><Link to="/main/student-payments">Payment register <i className="bi bi-arrow-up-right" /></Link></div>
-          <div className="dashboard-recent-list">
-            {snapshot.recentPayments.map((payment) => (
-              <div className="dashboard-recent-row" key={payment.id}>
-                <span className="dashboard-recent-icon"><i className="bi bi-receipt" aria-hidden="true" /></span>
-                <span className="dashboard-recent-copy"><strong>{payment.student}</strong><small>{payment.course} · {payment.mode} · {payment.date}</small></span>
-                <strong className="dashboard-recent-amount">{formatMoney(payment.amount)}</strong>
+      {(snapshot.batches.length > 0 || snapshot.recentPayments.length > 0) && (
+        <div className="dashboard-operational-grid">
+          {snapshot.batches.length > 0 && (
+            <section className="dashboard-panel dashboard-batches-panel">
+              <div className="dashboard-panel-heading"><div><span>TRAINING WORKSPACE</span><h3>{isTrainer ? 'Your assigned batches' : 'Batch overview'}</h3></div><Link to={isTrainer ? '/main/trainer' : '/main/batch'}>View all <i className="bi bi-arrow-up-right" /></Link></div>
+              <div className="dashboard-batch-list">
+                {snapshot.batches.map((batch) => (
+                  <Link to={batch.route === '/main/trainer' ? `/main/trainer/batches/${batch.id}` : batch.route} className="dashboard-batch-row" key={batch.id}>
+                    <span className="dashboard-batch-icon"><i className="bi bi-collection" aria-hidden="true" /></span>
+                    <span className="dashboard-batch-copy"><strong>{batch.name}</strong><small>{batch.course}</small></span>
+                    <span className="dashboard-batch-count">{formatCount(batch.students)} students</span>
+                    <i className="bi bi-chevron-right dashboard-batch-arrow" aria-hidden="true" />
+                  </Link>
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
+            </section>
+          )}
+
+          {snapshot.recentPayments.length > 0 && (
+            <section className="dashboard-panel dashboard-recent-panel">
+              <div className="dashboard-panel-heading"><div><span>RECENT ACTIVITY</span><h3>Latest payments</h3></div><Link to="/main/student-payments">Payment register <i className="bi bi-arrow-up-right" /></Link></div>
+              <div className="dashboard-recent-list">
+                {snapshot.recentPayments.map((payment) => (
+                  <div className="dashboard-recent-row" key={payment.id}>
+                    <span className="dashboard-recent-icon"><i className="bi bi-receipt" aria-hidden="true" /></span>
+                    <span className="dashboard-recent-copy"><strong>{payment.student}</strong><small>{payment.course} · {payment.mode} · {payment.date}</small></span>
+                    <strong className="dashboard-recent-amount">{formatMoney(payment.amount)}</strong>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
       {!roles.includes('superuser') && (
