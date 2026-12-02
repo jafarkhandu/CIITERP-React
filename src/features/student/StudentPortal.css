@@ -1624,3 +1624,63 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-dashboard-dock .sp-dashbo
   .sp-dashboard-dock .sp-dock-metrics { grid-template-columns: minmax(0, 1fr); }
   .sp-dashboard-dock .sp-dock-metric + .sp-dock-metric { border-inline-start: 0; }
 }
+
+/* Keep document width stable when student pages switch between short and tall records.
+   Scope to the student login shell; staff and login screens keep their existing layout. */
+html:has(.ciit-student-public-shell) {
+  scrollbar-gutter: stable;
+}
+@supports not (scrollbar-gutter: stable) {
+  html:has(.ciit-student-public-shell) { overflow-y: scroll; }
+}
+
+/* Glass Dock: all previews share one natural-height grid track.
+   Invisible panels contribute their real content height but cannot receive focus. */
+.ciit-student-public-shell .ciit-student-public-content .sp-section-page.sp-dashboard-dock {
+  gap: 12px;
+}
+.sp-dashboard-dock .sp-dock-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.sp-dashboard-dock .sp-dock-panels > .sp-dock-tab-panel {
+  grid-area: 1 / 1;
+  align-content: start;
+  align-self: start;
+  min-width: 0;
+}
+.sp-dashboard-dock .sp-dock-tab-panel[aria-hidden="true"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.sp-dashboard-dock .sp-dock-tabs button {
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-dock .sp-dock-content {
+  padding: 14px;
+  gap: 10px;
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-dock .sp-dock-summary {
+  padding: 10px 14px;
+}
+.sp-dashboard-dock .sp-dock-metric { padding-block: 4px; }
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-dock .sp-dashboard-record-list li {
+  min-height: 44px;
+  padding-block: 7px;
+}
+.sp-dashboard-dock .sp-dock-tab-panel .sp-dashboard-panel-heading > h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ciit-student-public-shell .sp-dashboard-dock .sp-dashboard-view-link {
+  min-height: 32px;
+  flex-shrink: 1;
+}
+.sp-dashboard-dock .sp-dock-metric dd > span:last-child { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+html[data-theme="dark"] .ciit-student-public-shell .sp-dashboard-dock .sp-mosaic-learning > i { color: #a8cbff; }
+@media (prefers-reduced-motion: reduce) {
+  .sp-dashboard-dock .sp-dock-tabs button { transition: none; }
+}
