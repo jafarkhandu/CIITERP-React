@@ -111,9 +111,11 @@ export default function StudentDashboard({
         <dl className="sp-dock-metrics">
           {metrics.map(metric => (
             <div className={`sp-dock-metric sp-dock-${metric.tone}`} key={metric.label}>
-              <span className="sp-dashboard-item-icon" aria-hidden="true"><i className={`bi ${metric.icon}`} /></span>
               <dt>{metric.label}</dt>
-              <dd>{metric.value}</dd>
+              <dd>
+                <span className="sp-dashboard-item-icon" aria-hidden="true"><i className={`bi ${metric.icon}`} /></span>
+                <span>{metric.value}</span>
+              </dd>
             </div>
           ))}
         </dl>
@@ -131,7 +133,7 @@ export default function StudentDashboard({
           ))}
         </div>
 
-        <div className="sp-dock-tab-panel" id="sp-dock-panel-courses" role="tabpanel"
+        <div className="sp-dock-tab-panel" id="sp-dock-panel-courses" role="tabpanel" tabIndex={0}
           aria-labelledby="sp-dock-tab-courses" hidden={activeTab !== 'courses'}>
           <div className="sp-dashboard-panel-heading">
             <h2>Enrolled courses</h2>
@@ -156,7 +158,7 @@ export default function StudentDashboard({
           {courseRows.length > 3 && <p className="sp-dashboard-extra">Showing 3 of {courseRows.length} registered courses.</p>}
         </div>
 
-        <div className="sp-dock-tab-panel" id="sp-dock-panel-batches" role="tabpanel"
+        <div className="sp-dock-tab-panel" id="sp-dock-panel-batches" role="tabpanel" tabIndex={0}
           aria-labelledby="sp-dock-tab-batches" hidden={activeTab !== 'batches'}>
           <div className="sp-dashboard-panel-heading">
             <h2>Assigned batches</h2>
@@ -182,7 +184,7 @@ export default function StudentDashboard({
           {batchesError && batchRows.length > 0 && !batchesLoading && <p className="sp-dashboard-extra" role="status">Showing available batch records. {batchesError}</p>}
         </div>
 
-        <div className="sp-dock-tab-panel" id="sp-dock-panel-payments" role="tabpanel"
+        <div className="sp-dock-tab-panel" id="sp-dock-panel-payments" role="tabpanel" tabIndex={0}
           aria-labelledby="sp-dock-tab-payments" hidden={activeTab !== 'payments'}>
           <div className="sp-dashboard-panel-heading">
             <h2>Recent payments</h2>
