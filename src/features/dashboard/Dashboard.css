@@ -678,3 +678,81 @@ html[data-theme="dark"] .dashboard-segmented-payments .dashboard-segmented-headi
 @container dashboard-overview (width < 540px) {
   .dashboard-super-user .dashboard-segmented-insights { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Keep the existing operational sections in flow for other roles. */
+.dashboard-operational-grid { display: contents; }
+.dashboard-super-user .dashboard-operational-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+  align-items: start;
+}
+@container dashboard-overview (min-width: 740px) {
+  .dashboard-super-user .dashboard-operational-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+.dashboard-super-user .dashboard-operational-grid > .dashboard-panel {
+  margin-top: 0;
+  padding: 14px;
+}
+.dashboard-super-user .dashboard-operational-grid > .dashboard-panel:only-child {
+  grid-column: 1 / -1;
+}
+.dashboard-super-user .dashboard-operational-grid .dashboard-panel-heading {
+  gap: 8px 12px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.dashboard-super-user .dashboard-operational-grid .dashboard-panel-heading > a {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dashboard-super-user .dashboard-operational-grid .dashboard-batch-row,
+.dashboard-super-user .dashboard-operational-grid .dashboard-recent-row {
+  gap: 8px;
+  padding: 7px 1px;
+  min-height: 44px;
+}
+.dashboard-super-user .dashboard-operational-grid .dashboard-batch-icon,
+.dashboard-super-user .dashboard-operational-grid .dashboard-recent-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.dashboard-super-user .dashboard-operational-grid .dashboard-batch-copy,
+.dashboard-super-user .dashboard-operational-grid .dashboard-recent-copy {
+  gap: 2px;
+}
+.dashboard-super-user .dashboard-operational-grid .dashboard-batch-copy strong,
+.dashboard-super-user .dashboard-operational-grid .dashboard-batch-copy small,
+.dashboard-super-user .dashboard-operational-grid .dashboard-recent-copy strong,
+.dashboard-super-user .dashboard-operational-grid .dashboard-recent-copy small {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.dashboard-super-user .dashboard-operational-grid .dashboard-batch-count {
+  display: inline;
+  flex: 0 1 auto;
+  max-width: 35%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.dashboard-super-user .dashboard-operational-grid .dashboard-recent-amount {
+  flex: 0 1 auto;
+  max-width: 45%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+html[data-theme="dark"] .dashboard-super-user .dashboard-operational-grid .dashboard-batch-count,
+html[data-theme="dark"] .dashboard-super-user .dashboard-operational-grid .dashboard-panel-heading > a {
+  color: #a8cbff;
+}
+html[data-theme="dark"] .dashboard-super-user .dashboard-operational-grid .dashboard-recent-amount {
+  color: #8de0d5;
+}
