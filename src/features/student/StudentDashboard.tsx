@@ -83,7 +83,7 @@ export default function StudentDashboard({
     event.preventDefault();
     const nextTab = dashboardTabs[nextIndex].id;
     setActiveTab(nextTab);
-    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#sp-dock-tab-${nextTab}`)?.focus();
+    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#sp-dock-tab-${nextTab}`)?.focus({ preventScroll: true });
   }
 
   const recentPayments = [...paymentRows]
@@ -133,81 +133,83 @@ export default function StudentDashboard({
           ))}
         </div>
 
-        <div className="sp-dock-tab-panel" id="sp-dock-panel-courses" role="tabpanel" tabIndex={0}
-          aria-labelledby="sp-dock-tab-courses" hidden={activeTab !== 'courses'}>
-          <div className="sp-dashboard-panel-heading">
-            <h2>Enrolled courses</h2>
-            <Link className="sp-dashboard-view-link" to="/student-portal/courses">View all courses <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
-          </div>
-          {courseRows.length ? (
-            <ul className="sp-dashboard-record-list">
-              {courseRows.slice(0, 3).map((course, index) => (
-                <li key={String(field(course, 'registrationId', 'registration_Id', 'registration_id') ?? index)}>
-                  <span className="sp-dashboard-item-icon" aria-hidden="true"><i className="bi bi-book" /></span>
-                  <div className="sp-dashboard-item-copy">
-                    <strong>{detail(field(course, 'courseName', 'course_Name', 'course_name'))}</strong>
-                    <small>Registration: {detail(field(course, 'registrationCode', 'registration_Code', 'registration_code'))}</small>
-                    {field(course, 'currentStatus', 'current_Status', 'status') !== null && (
-                      <small>Status: {detail(field(course, 'currentStatus', 'current_Status', 'status'))}</small>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="sp-dashboard-empty">{dataUnavailable || 'No registered courses are available in your student record.'}</p>}
-          {courseRows.length > 3 && <p className="sp-dashboard-extra">Showing 3 of {courseRows.length} registered courses.</p>}
-        </div>
-
-        <div className="sp-dock-tab-panel" id="sp-dock-panel-batches" role="tabpanel" tabIndex={0}
-          aria-labelledby="sp-dock-tab-batches" hidden={activeTab !== 'batches'}>
-          <div className="sp-dashboard-panel-heading">
-            <h2>Assigned batches</h2>
-            <Link className="sp-dashboard-view-link" to="/student-portal/batches">View all batches <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
-          </div>
-          {!batchesLoading && batchRows.length ? (
-            <ul className="sp-dashboard-record-list">
-              {batchRows.slice(0, 2).map((batch, index) => (
-                <li key={String(field(batch, 'batchId', 'batch_Id', 'batch_id') ?? index)}>
-                  <span className="sp-dashboard-item-icon" aria-hidden="true"><i className="bi bi-calendar3" /></span>
-                  <div className="sp-dashboard-item-copy">
-                    <strong>{detail(field(batch, 'batchName', 'batch_Name', 'batch_name'))}</strong>
-                    {field(batch, 'batchTime', 'batch_Time', 'batch_time') !== null && (
-                      <small>Time: {detail(field(batch, 'batchTime', 'batch_Time', 'batch_time'))}</small>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="sp-dashboard-empty" role="status">{batchesError || dataUnavailable || (batchesLoading || !batchesResolved ? 'Loading assigned batches…' : 'No batches have been assigned to your account yet.')}</p>
-          )}
-          {batchesError && batchRows.length > 0 && !batchesLoading && <p className="sp-dashboard-extra" role="status">Showing available batch records. {batchesError}</p>}
-        </div>
-
-        <div className="sp-dock-tab-panel" id="sp-dock-panel-payments" role="tabpanel" tabIndex={0}
-          aria-labelledby="sp-dock-tab-payments" hidden={activeTab !== 'payments'}>
-          <div className="sp-dashboard-panel-heading">
-            <h2>Recent payments</h2>
-            <Link className="sp-dashboard-view-link" to="/student-portal/payments">View payment history <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
-          </div>
-          {recentPayments.length ? (
-            <ul className="sp-dashboard-record-list">
-              {recentPayments.map((payment, index) => {
-                const amount = field(payment, 'paymentAmount', 'payment_Amount', 'payment_amount');
-                const numericAmount = amount === null ? NaN : Number(amount);
-                return (
-                  <li key={String(field(payment, 'paymentId', 'payment_Id', 'payment_id') ?? index)}>
-                    <span className="sp-dashboard-item-icon" aria-hidden="true"><i className="bi bi-receipt" /></span>
+        <div className="sp-dock-panels">
+          <div className="sp-dock-tab-panel" id="sp-dock-panel-courses" role="tabpanel" tabIndex={activeTab === 'courses' ? 0 : -1}
+            aria-labelledby="sp-dock-tab-courses" aria-hidden={activeTab !== 'courses'}>
+            <div className="sp-dashboard-panel-heading">
+              <h2>Enrolled courses</h2>
+              <Link className="sp-dashboard-view-link" to="/student-portal/courses">View all courses <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
+            </div>
+            {courseRows.length ? (
+              <ul className="sp-dashboard-record-list">
+                {courseRows.slice(0, 3).map((course, index) => (
+                  <li key={String(field(course, 'registrationId', 'registration_Id', 'registration_id') ?? index)}>
+                    <span className="sp-dashboard-item-icon" aria-hidden="true"><i className="bi bi-book" /></span>
                     <div className="sp-dashboard-item-copy">
-                      <strong>{paymentDate(payment) ?? 'Payment date not available'}</strong>
-                      <small>{detail(field(payment, 'paymentMode', 'payment_Mode', 'payment_mode'))}</small>
+                      <strong>{detail(field(course, 'courseName', 'course_Name', 'course_name'))}</strong>
+                      <small>Registration: {detail(field(course, 'registrationCode', 'registration_Code', 'registration_code'))}</small>
+                      {field(course, 'currentStatus', 'current_Status', 'status') !== null && (
+                        <small>Status: {detail(field(course, 'currentStatus', 'current_Status', 'status'))}</small>
+                      )}
                     </div>
-                    <strong className="sp-dashboard-payment-amount">{Number.isFinite(numericAmount) ? money(numericAmount) : '—'}</strong>
                   </li>
-                );
-              })}
-            </ul>
-          ) : <p className="sp-dashboard-empty">{dataUnavailable || 'No payment records are available yet.'}</p>}
+                ))}
+              </ul>
+            ) : <p className="sp-dashboard-empty">{dataUnavailable || 'No registered courses are available in your student record.'}</p>}
+            {courseRows.length > 3 && <p className="sp-dashboard-extra">Showing 3 of {courseRows.length} registered courses.</p>}
+          </div>
+
+          <div className="sp-dock-tab-panel" id="sp-dock-panel-batches" role="tabpanel" tabIndex={activeTab === 'batches' ? 0 : -1}
+            aria-labelledby="sp-dock-tab-batches" aria-hidden={activeTab !== 'batches'}>
+            <div className="sp-dashboard-panel-heading">
+              <h2>Assigned batches</h2>
+              <Link className="sp-dashboard-view-link" to="/student-portal/batches">View all batches <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
+            </div>
+            {!batchesLoading && batchRows.length ? (
+              <ul className="sp-dashboard-record-list">
+                {batchRows.slice(0, 2).map((batch, index) => (
+                  <li key={String(field(batch, 'batchId', 'batch_Id', 'batch_id') ?? index)}>
+                    <span className="sp-dashboard-item-icon" aria-hidden="true"><i className="bi bi-calendar3" /></span>
+                    <div className="sp-dashboard-item-copy">
+                      <strong>{detail(field(batch, 'batchName', 'batch_Name', 'batch_name'))}</strong>
+                      {field(batch, 'batchTime', 'batch_Time', 'batch_time') !== null && (
+                        <small>Time: {detail(field(batch, 'batchTime', 'batch_Time', 'batch_time'))}</small>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="sp-dashboard-empty" role="status">{batchesError || dataUnavailable || (batchesLoading || !batchesResolved ? 'Loading assigned batches…' : 'No batches have been assigned to your account yet.')}</p>
+            )}
+            {batchesError && batchRows.length > 0 && !batchesLoading && <p className="sp-dashboard-extra" role="status">Showing available batch records. {batchesError}</p>}
+          </div>
+
+          <div className="sp-dock-tab-panel" id="sp-dock-panel-payments" role="tabpanel" tabIndex={activeTab === 'payments' ? 0 : -1}
+            aria-labelledby="sp-dock-tab-payments" aria-hidden={activeTab !== 'payments'}>
+            <div className="sp-dashboard-panel-heading">
+              <h2>Recent payments</h2>
+              <Link className="sp-dashboard-view-link" to="/student-portal/payments">View payment history <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
+            </div>
+            {recentPayments.length ? (
+              <ul className="sp-dashboard-record-list">
+                {recentPayments.map((payment, index) => {
+                  const amount = field(payment, 'paymentAmount', 'payment_Amount', 'payment_amount');
+                  const numericAmount = amount === null ? NaN : Number(amount);
+                  return (
+                    <li key={String(field(payment, 'paymentId', 'payment_Id', 'payment_id') ?? index)}>
+                      <span className="sp-dashboard-item-icon" aria-hidden="true"><i className="bi bi-receipt" /></span>
+                      <div className="sp-dashboard-item-copy">
+                        <strong>{paymentDate(payment) ?? 'Payment date not available'}</strong>
+                        <small>{detail(field(payment, 'paymentMode', 'payment_Mode', 'payment_mode'))}</small>
+                      </div>
+                      <strong className="sp-dashboard-payment-amount">{Number.isFinite(numericAmount) ? money(numericAmount) : '—'}</strong>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="sp-dashboard-empty">{dataUnavailable || 'No payment records are available yet.'}</p>}
+          </div>
         </div>
       </section>
 
