@@ -68,14 +68,19 @@ function field(item: ApiRecord, ...keys: string[]): unknown {
   return null;
 }
 
-function rows(value: unknown): ApiRecord[] {
+function rows(value: unknown, strict = false): ApiRecord[] {
   let current = value;
   for (let i = 0; i < 5; i += 1) {
-    if (Array.isArray(current)) return current.map(record).filter((item): item is ApiRecord => item !== null);
+    if (Array.isArray(current)) {
+      const parsed = current.map(record).filter((item): item is ApiRecord => item !== null);
+      if (strict && parsed.length !== current.length) throw new Error('Unexpected training records.');
+      return parsed;
+    }
     const item = record(current);
     if (!item) break;
     current = field(item, 'data', 'result', 'items', 'records', 'list', 'value', '$values');
   }
+  if (strict) throw new Error('Unexpected training response.');
   return [];
 }
 
@@ -122,10 +127,19 @@ export function trainingError(error: unknown, fallback: string): string {
   return apiErrorMessage(error, fallback);
 }
 
+// Strict reads are opt-in for aggregate statistics: malformed records must not
+// become a successful empty list or an artificially low count.
+function requireValidIds<T>(items: T[], getId: (item: T) => number, strict: boolean): T[] {
+  if (strict && items.some(item => !Number.isSafeInteger(getId(item)) || getId(item) <= 0)) {
+    throw new Error('Training response contains an invalid record ID.');
+  }
+  return items.filter(item => getId(item) > 0);
+}
+
 export const trainingTopicApi = {
-  async getAll(): Promise<TrainingTopic[]> {
+  async getAll(strict = false): Promise<TrainingTopic[]> {
     const { data } = await http.get(`${root}/TrainingTopic/get-all`);
-    return rows(data).map(topic).filter(item => item.topicId > 0);
+    return requireValidIds(rows(data, strict).map(topic), item => item.topicId, strict);
   },
   async create(payload: TopicInput): Promise<void> {
     await http.post(`${root}/TrainingTopic/create`, payload);
@@ -161,16 +175,22 @@ export const trainingTopicContentApi = {
 };
 
 export const trainingCourseTopicApi = {
-  async getCourses(): Promise<TrainingCourseOption[]> {
+  async getCourses(strict = false): Promise<TrainingCourseOption[]> {
     const { data } = await http.get(`${root}/TrainingCourse/get-all`);
-    return rows(data).map(item => ({
+    const items = rows(data, strict);
+    return requireValidIds((strict ? items.filter(item => !deleted(item)) : items).map(item => ({
       courseId: Number(field(item, 'courseId', 'course_Id') ?? 0),
       courseName: String(field(item, 'courseName', 'course_Name') ?? ''),
-    })).filter(item => item.courseId > 0);
+    })), item => item.courseId, strict);
   },
-  async getByCourse(courseId: number): Promise<TrainingCourseTopic[]> {
+  async getByCourse(courseId: number, strict = false): Promise<TrainingCourseTopic[]> {
     const { data } = await http.get(`${root}/TrainingCourseTopic/get-by-course/${courseId}`);
-    return rows(data).map(mapping).filter(item => item.courseTopicId > 0);
+    const items = requireValidIds(rows(data, strict).map(mapping), item => item.courseTopicId, strict);
+    if (strict && items.some(item => !item.isDeleted && (
+      !Number.isSafeInteger(item.topicId) || item.topicId <= 0
+      || (item.courseId !== 0 && item.courseId !== courseId)
+    ))) throw new Error('Unexpected course mapping records.');
+    return items;
   },
   async createMultiple(payload: CourseTopicInput): Promise<void> {
     await http.post(`${root}/TrainingCourseTopic/create-multiple`, payload);
