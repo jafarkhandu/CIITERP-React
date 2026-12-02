@@ -10,20 +10,21 @@ export interface TrainingCourseRecord {
   deletedAt?: string | null;
 }
 
-function extractArray(value: any): any[] {
+function extractArray(value: any, strict = false): any[] {
   let data = value;
   for (let depth = 0; depth < 5 && data && !Array.isArray(data); depth += 1) {
     data = data.data ?? data.result ?? data.items ?? data.records ?? data.list ?? data.value ?? data.$values;
   }
+  if (strict && !Array.isArray(data)) throw new Error('Unexpected course response.');
   return Array.isArray(data) ? data : [];
 }
 const baseUrl = `${API_ENDPOINTS.lead}/TrainingCourse`;
 const CACHE_KEY = 'training-courses-cache';
 
 export const courseApi = {
-  async getAll(): Promise<TrainingCourseRecord[]> {
+  async getAll(strict = false): Promise<TrainingCourseRecord[]> {
     const response = await http.get(baseUrl);
-    const courses = extractArray(response.data).map((course: any) => ({
+    const records = extractArray(response.data, strict).map((course: any) => ({
       ...course,
       courseId: Number(course?.courseId ?? course?.course_Id ?? course?.id ?? 0),
       courseName: String(course?.courseName ?? course?.course_Name ?? course?.name ?? ''),
@@ -32,7 +33,11 @@ export const courseApi = {
       feesChangeDate: course?.feesChangeDate ?? course?.fees_Change_Date ?? null,
       installmentPercentage: course?.installmentPercentage == null && course?.installment_Percentage == null && course?.installment_percentage == null
         ? null : Number(course?.installmentPercentage ?? course?.installment_Percentage ?? course?.installment_percentage),
-    })).filter((course: TrainingCourseRecord) => course.courseId > 0);
+    }));
+    if (strict && records.some((course: TrainingCourseRecord) => !Number.isSafeInteger(course.courseId) || course.courseId <= 0)) {
+      throw new Error('Course response contains an invalid record ID.');
+    }
+    const courses = records.filter((course: TrainingCourseRecord) => course.courseId > 0);
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(courses)); } catch (error) {
       console.warn('Could not cache training courses:', error);
     }
