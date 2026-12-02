@@ -628,6 +628,7 @@ export default function StudentAccount() {
               courseRows={courseRows}
               batchRows={batchRows}
               batchesLoading={batchesLoading}
+              batchesResolved={myBatchResult?.studentId === studentId && myBatchResult !== null}
               batchesError={batchesError}
               paymentRows={paymentRows}
               totalPaid={totalPaid}
