@@ -756,3 +756,120 @@ html[data-theme="dark"] .dashboard-super-user .dashboard-operational-grid .dashb
 html[data-theme="dark"] .dashboard-super-user .dashboard-operational-grid .dashboard-recent-amount {
   color: #8de0d5;
 }
+
+/* Compact workspace for single-role Trainer accounts only. */
+.dashboard-page.dashboard-trainer-workspace {
+  container-name: trainer-dashboard;
+  container-type: inline-size;
+}
+.dashboard-trainer-workspace .dashboard-welcome {
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+}
+.dashboard-trainer-workspace .dashboard-welcome-copy { min-width: 0; }
+.dashboard-trainer-workspace .dashboard-welcome h1 {
+  margin: 0 0 5px;
+  font-size: clamp(22px, 2.2vw, 30px);
+  overflow-wrap: anywhere;
+}
+.dashboard-trainer-workspace .dashboard-welcome p { overflow-wrap: anywhere; }
+.dashboard-trainer-workspace .dashboard-welcome-actions { gap: 5px; }
+.dashboard-trainer-workspace .dashboard-section-heading { margin: 14px 2px 10px; }
+.dashboard-trainer-workspace .dashboard-metric-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dashboard-trainer-workspace .dashboard-metric-card:only-child,
+.dashboard-trainer-workspace .dashboard-metric-skeleton:only-child { grid-column: 1 / -1; }
+.dashboard-trainer-workspace .dashboard-metric-card {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-areas: "icon label" "icon value" "icon detail";
+  align-content: center;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 3px;
+  min-height: 92px;
+  padding: 12px 28px 12px 14px;
+}
+.dashboard-trainer-workspace .dashboard-metric-icon {
+  grid-area: icon;
+  width: 40px;
+  height: 40px;
+}
+.dashboard-trainer-workspace .dashboard-metric-label {
+  grid-area: label;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dashboard-trainer-workspace .dashboard-metric-card > strong {
+  grid-area: value;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dashboard-trainer-workspace .dashboard-metric-card > small {
+  grid-area: detail;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dashboard-trainer-workspace .dashboard-metric-arrow { top: 12px; right: 10px; }
+.dashboard-trainer-workspace .dashboard-metric-skeleton { min-height: 92px; }
+.dashboard-trainer-workspace .dashboard-batches-panel { margin-top: 12px; padding: 14px; }
+.dashboard-trainer-workspace .dashboard-batches-panel .dashboard-panel-heading {
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.dashboard-trainer-workspace .dashboard-batch-row {
+  min-height: 44px;
+  padding: 7px 1px;
+  gap: 8px;
+}
+.dashboard-trainer-workspace .dashboard-batch-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+.dashboard-trainer-workspace .dashboard-batch-copy strong,
+.dashboard-trainer-workspace .dashboard-batch-copy small {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.dashboard-trainer-workspace .dashboard-batch-count {
+  display: inline;
+  max-width: 35%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.dashboard-trainer-workspace .dashboard-batch-row:focus-visible,
+.dashboard-trainer-workspace .dashboard-batches-panel .dashboard-panel-heading > a:focus-visible {
+  outline: 2px solid #5793ee;
+  outline-offset: 2px;
+}
+html[data-theme="dark"] .dashboard-trainer-workspace .dashboard-batch-count,
+html[data-theme="dark"] .dashboard-trainer-workspace .dashboard-batches-panel .dashboard-panel-heading > a {
+  color: #a8cbff;
+}
+html[data-theme="dark"] .dashboard-trainer-workspace .dashboard-batch-icon {
+  color: #a8cbff;
+  background: rgba(37,99,235,.17);
+  border-color: rgba(96,165,250,.16);
+}
+@container trainer-dashboard (width < 460px) {
+  .dashboard-trainer-workspace .dashboard-welcome { flex-direction: column; align-items: stretch; }
+  .dashboard-trainer-workspace .dashboard-welcome-actions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .dashboard-trainer-workspace .dashboard-metric-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .dashboard-trainer-workspace .dashboard-welcome { align-items: stretch; }
+  .dashboard-trainer-workspace .dashboard-welcome-actions { flex-wrap: wrap; }
+}
