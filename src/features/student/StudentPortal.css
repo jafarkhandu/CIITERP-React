@@ -1337,3 +1337,161 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-batch-attendance-badge.is
     width: 100%;
   }
 }
+
+/* Student-login Dashboard only: compact glass mosaic, without repeated navigation. */
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic {
+  container-name: student-mosaic;
+  container-type: inline-size;
+  gap: 12px;
+  min-width: 0;
+}
+.sp-dashboard-mosaic .sp-mosaic-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.sp-dashboard-mosaic .sp-mosaic-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-dashboard-panel {
+  padding: 16px;
+  gap: 10px;
+}
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-dashboard-panel-heading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 0;
+}
+.sp-dashboard-mosaic .sp-mosaic-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.sp-dashboard-mosaic .sp-mosaic-summary > div {
+  flex: 1;
+  min-width: 0;
+}
+.sp-dashboard-mosaic .sp-mosaic-summary h2 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.sp-dashboard-mosaic .sp-mosaic-value {
+  display: block;
+  margin: 1px 0 3px;
+  color: var(--ciit-text, #25364d);
+  font-size: clamp(22px, 2vw, 30px);
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-courses {
+  background: linear-gradient(140deg, rgba(213,232,255,.82), rgba(255,255,255,.76));
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-finance {
+  background: linear-gradient(140deg, rgba(210,246,239,.83), rgba(255,255,255,.78));
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-batches {
+  background: linear-gradient(140deg, rgba(231,225,255,.83), rgba(255,255,255,.78));
+}
+html[data-theme="dark"] .ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-courses {
+  background: linear-gradient(140deg, #203c5b, #182b42);
+}
+html[data-theme="dark"] .ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-finance {
+  background: linear-gradient(140deg, #193e45, #182d3b);
+}
+html[data-theme="dark"] .ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-batches {
+  background: linear-gradient(140deg, #30364f, #1e2c43);
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-finance .sp-dashboard-item-icon {
+  color: #08776d;
+  background: rgba(18,148,132,.12);
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-batches .sp-dashboard-item-icon {
+  color: #6650b3;
+  background: rgba(112,90,190,.13);
+}
+html[data-theme="dark"] .ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-finance .sp-dashboard-item-icon,
+html[data-theme="dark"] .sp-dashboard-mosaic .sp-mosaic-payments .sp-dashboard-payment-amount {
+  color: #8de0d5;
+}
+html[data-theme="dark"] .ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-batches .sp-dashboard-item-icon {
+  color: #c2b4ff;
+}
+html[data-theme="dark"] .ciit-student-public-shell .sp-dashboard-mosaic .sp-dashboard-view-link,
+html[data-theme="dark"] .ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-courses .sp-dashboard-item-icon {
+  color: #a8cbff;
+}
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-dashboard-record-list {
+  gap: 7px;
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-dashboard-record-list li {
+  padding: 8px 10px;
+  border-radius: 10px;
+  gap: 9px;
+}
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-dashboard-record-list .sp-dashboard-item-icon {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+}
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-dashboard-item-copy { gap: 2px; }
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-dashboard-empty {
+  padding: 9px 11px;
+  overflow-wrap: anywhere;
+}
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-mosaic-payments .sp-dashboard-record-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-mosaic-payments .sp-dashboard-record-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 5px;
+}
+.sp-dashboard-mosaic .sp-mosaic-payments .sp-dashboard-item-icon { display: none; }
+.ciit-student-public-shell .sp-dashboard-mosaic .sp-mosaic-payments .sp-dashboard-payment-amount {
+  margin: 2px 0 0;
+  color: #08776d;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+}
+html[data-theme="dark"] .ciit-student-public-shell .sp-dashboard-mosaic .sp-mosaic-payments .sp-dashboard-payment-amount {
+  color: #8de0d5;
+}
+.ciit-student-public-shell .ciit-student-portal .sp-dashboard-mosaic .sp-mosaic-learning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+}
+.sp-dashboard-mosaic .sp-mosaic-learning > i { color: var(--ciit-primary, #1769d2); }
+.sp-dashboard-mosaic .sp-mosaic-learning > div { min-width: 0; }
+.sp-dashboard-mosaic .sp-mosaic-learning h2 { margin: 0 0 3px; font-size: 13px; }
+.sp-dashboard-mosaic .sp-mosaic-learning p {
+  margin: 0;
+  color: var(--ciit-muted, #687b94);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+@container student-mosaic (width < 680px) {
+  .sp-dashboard-mosaic .sp-mosaic-grid { grid-template-columns: minmax(0, 1fr); }
+  .sp-dashboard-mosaic .sp-mosaic-side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@container student-mosaic (width < 420px) {
+  .sp-dashboard-mosaic .sp-mosaic-side,
+  .ciit-student-public-shell .sp-dashboard-mosaic .sp-mosaic-payments .sp-dashboard-record-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
