@@ -7,6 +7,7 @@ import { PERMISSIONS, permissionService, type Permission } from '@/core/services
 import { leadApi, type LeadRecord } from '@/api/leadApi';
 import { enquiryApi } from '@/api/enquiryApi';
 import { courseApi } from '@/api/courseApi';
+import { trainingCourseTopicApi, trainingTopicApi } from '@/api/developerTrainingApi';
 import { batchApi, batchStudentApi, batchScheduleApi } from '@/api/batchApi';
 import { studentApi, trainerApi, type PaymentRow } from '@/api/studentApi';
 import { preloadWorkspacePage } from '@/routes/homeLoaders';
@@ -42,6 +43,8 @@ type DashboardData = {
   enquiries?: number;
   leadFollowups?: number;
   courses?: number;
+  developerCourseIds?: number[];
+  developerTopicIds?: number[];
   batches?: { count: number; cards: BatchSummary[] };
   batchStudents?: number;
   schedules?: number;
@@ -58,6 +61,16 @@ type DashboardLoad = {
   loading: boolean;
   failedSources: string[];
   updatedAt: Date | null;
+};
+
+type CurriculumCoverage = {
+  requestId: number;
+  scope: string;
+  status: 'loading' | 'ready' | 'error';
+  checked: number;
+  mapped?: number;
+  total: number;
+  error?: string;
 };
 
 const initialLoad: DashboardLoad = {
@@ -319,19 +332,30 @@ export default function Dashboard() {
   const hideTrainerQuickAccess = isTrainerWorkspace && hasTrainerSidebarLink
     && cards.length === 1 && cards[0].route === '/main/trainer'
     && !permissionService.hasPermission(PERMISSIONS.FUNCTION_MANAGEMENT_VIEW);
-  const scope = `${session.generation}:${dashboardRole ?? ''}`;
+  const isDeveloperWorkspace = dashboardRole === 'developer' && roles.every(role => role === 'developer');
+  // All three existing Developer sidebar entries share this permission.
+  const hasDeveloperSidebarAccess = isDeveloperWorkspace
+    && userSession.hasAnyRole(['Developer', 'Super User'])
+    && permissionService.hasPermission(PERMISSIONS.COURSE_VIEW);
+  const hideDeveloperQuickAccess = hasDeveloperSidebarAccess
+    && cards.every(card => card.route === '/main/course' || card.route === '/main/topics' || card.route === '/main/course-mapping')
+    && !permissionService.hasPermission(PERMISSIONS.FUNCTION_MANAGEMENT_VIEW);
+  const scope = `${session.generation}:${dashboardRole ?? ''}${isDeveloperWorkspace ? `:${hasDeveloperSidebarAccess}` : ''}`;
   const requestId = useRef(0);
   const [load, setLoad] = useState(initialLoad);
+  const [coverage, setCoverage] = useState<CurriculumCoverage | null>(null);
+  const coverageRun = useRef(0);
   const { data, failedSources, loading, updatedAt } = load.scope === scope ? load : initialLoad;
   const snapshot = useMemo(() => buildOverview(data, dashboardRole), [data, dashboardRole]);
 
   const loadDashboard = useCallback(async () => {
     const id = ++requestId.current;
+    coverageRun.current += 1;
     setLoad((current) => ({
       ...initialLoad,
       requestId: id,
       scope,
-      data: current.scope === scope ? current.data : initialLoad.data,
+      data: current.scope === scope && !isDeveloperWorkspace ? current.data : initialLoad.data,
       updatedAt: current.scope === scope ? current.updatedAt : null,
     }));
 
@@ -387,8 +411,19 @@ export default function Dashboard() {
       request('schedules', 'batch schedules', async () => (await batchScheduleApi.getAll()).filter((row) => !isDeleted(row)).length);
     }
 
-    if (dashboardRole === 'admin' || dashboardRole === 'developer') {
+    if (dashboardRole === 'admin' || (dashboardRole === 'developer' && !isDeveloperWorkspace)) {
       request('courses', 'courses', async () => (await courseApi.getAll()).filter((row) => !row.deletedAt).length);
+    }
+    if (hasDeveloperSidebarAccess) {
+      request('courses', 'courses', async () => new Set(
+        (await courseApi.getAll(true)).filter(row => !isDeleted(row)).map(row => row.courseId),
+      ).size);
+      request('developerCourseIds', 'mapping course directory', async () => [...new Set(
+        (await trainingCourseTopicApi.getCourses(true)).map(row => row.courseId),
+      )]);
+      request('developerTopicIds', 'topics', async () => [...new Set(
+        (await trainingTopicApi.getAll(true)).filter(row => !row.isDeleted).map(row => row.topicId),
+      )]);
     }
     if (dashboardRole === 'trainer') {
       request('assignedBatches', 'assigned batches', async () => {
@@ -405,12 +440,60 @@ export default function Dashboard() {
     await Promise.all(jobs);
     const completedAt = new Date();
     update((current) => ({ ...current, loading: false, updatedAt: completedAt }));
-  }, [dashboardRole, scope]);
+  }, [dashboardRole, scope, isDeveloperWorkspace, hasDeveloperSidebarAccess]);
 
   useEffect(() => {
     void loadDashboard();
     return () => { requestId.current += 1; };
   }, [loadDashboard]);
+
+  const currentCoverage = coverage?.scope === scope && coverage.requestId === load.requestId ? coverage : null;
+  const mappingCourseCount = data.developerCourseIds?.length;
+  const coverageReady = currentCoverage?.status === 'ready';
+  const mappedCourses = coverageReady ? currentCoverage.mapped : undefined;
+  const unmappedCourses = mappedCourses !== undefined && mappingCourseCount !== undefined
+    ? mappingCourseCount - mappedCourses : undefined;
+  const coveragePercent = mappedCourses !== undefined && mappingCourseCount
+    ? Math.round(mappedCourses * 1000 / mappingCourseCount) / 10 : undefined;
+
+  async function calculateCoverage() {
+    if (!hasDeveloperSidebarAccess || loading || !data.developerCourseIds || !data.developerTopicIds
+      || currentCoverage?.status === 'loading') return;
+    const run = ++coverageRun.current;
+    const revision = requestId.current;
+    const ids = data.developerCourseIds;
+    const activeTopics = new Set(data.developerTopicIds);
+    const stillCurrent = () => coverageRun.current === run && requestId.current === revision
+      && userSession.getSnapshot().generation === session.generation
+      && userSession.hasAnyRole(['Developer', 'Super User'])
+      && permissionService.hasPermission(PERMISSIONS.COURSE_VIEW);
+    let mapped = 0;
+    let checked = 0;
+    setCoverage({ requestId: revision, scope, status: 'loading', checked, total: ids.length });
+    try {
+      // No aggregate endpoint exists in the current API. Bound requests to
+      // three at a time, and do not publish a partial result as a total.
+      for (let index = 0; index < ids.length; index += 3) {
+        if (!stillCurrent()) return;
+        const results = await Promise.allSettled(ids.slice(index, index + 3).map(
+          id => trainingCourseTopicApi.getByCourse(id, true),
+        ));
+        if (!stillCurrent()) return;
+        for (const result of results) {
+          if (result.status === 'rejected') throw result.reason;
+          if (result.value.some(row => !row.isDeleted && activeTopics.has(row.topicId))) mapped += 1;
+          checked += 1;
+        }
+        setCoverage({ requestId: revision, scope, status: 'loading', checked, total: ids.length });
+      }
+      if (stillCurrent()) setCoverage({ requestId: revision, scope, status: 'ready', checked, mapped, total: ids.length });
+    } catch (error) {
+      if (stillCurrent()) setCoverage({
+        requestId: revision, scope, status: 'error', checked, total: ids.length,
+        error: apiErrorMessage(error, 'Unable to calculate curriculum coverage.'),
+      });
+    }
+  }
 
   const roleLabel = session.roleName || session.roles.join(' · ') || 'User';
   const rawName = session.employeeName.trim();
@@ -428,13 +511,13 @@ export default function Dashboard() {
     : undefined;
 
   return (
-    <main className={`dashboard-page${roles.includes('superuser') ? ' dashboard-super-user' : isTrainerWorkspace ? ' dashboard-trainer-workspace' : ''}`}>
+    <main className={`dashboard-page${roles.includes('superuser') ? ' dashboard-super-user' : isTrainerWorkspace ? ' dashboard-trainer-workspace' : isDeveloperWorkspace ? ' dashboard-developer-workspace' : ''}`}>
       <section className="dashboard-welcome">
         <div className="dashboard-welcome-copy">
-          {!isTrainerWorkspace && <span className="dashboard-eyebrow">CIIT ERP · WORKSPACE OVERVIEW</span>}
+          {!isTrainerWorkspace && !isDeveloperWorkspace && <span className="dashboard-eyebrow">CIIT ERP · WORKSPACE OVERVIEW</span>}
           <h1>Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, {displayName}.</h1>
-          <p>{isTrainerWorkspace ? roleLabel : `Your ${roleLabel} workspace at a glance`}{session.branch ? ` · ${session.branch}` : ''}{!isTrainerWorkspace && '.'}</p>
-          {!isTrainerWorkspace && (
+          <p>{isTrainerWorkspace || isDeveloperWorkspace ? roleLabel : `Your ${roleLabel} workspace at a glance`}{session.branch ? ` · ${session.branch}` : ''}{!isTrainerWorkspace && !isDeveloperWorkspace && '.'}</p>
+          {!isTrainerWorkspace && !isDeveloperWorkspace && (
             <div className="dashboard-welcome-meta">
               <span><i className="bi bi-shield-check" aria-hidden="true" /> Role-based overview</span>
               <span><i className="bi bi-activity" aria-hidden="true" /> Connected module data</span>
@@ -465,7 +548,70 @@ export default function Dashboard() {
         <small>{loading ? 'Updating figures…' : 'Available records · no date filter'}</small>
       </div>
 
-      {loading && !hasLiveData ? (
+      {isDeveloperWorkspace ? (
+        <>
+          {hasDeveloperSidebarAccess ? (
+            <>
+              <div className="dashboard-academic-grid" aria-label="Academic statistics">
+                {[
+                  { label: 'Courses', value: data.courses, detail: 'Available course library records', icon: 'bi-journal-bookmark', tone: 'blue', route: '/main/course' },
+                  { label: 'Topics', value: data.developerTopicIds?.length, detail: 'Active training topics', icon: 'bi-list-check', tone: 'teal' },
+                  { label: 'Mapped courses', value: mappedCourses, detail: 'At least one active topic mapped', icon: 'bi-diagram-3', tone: 'violet' },
+                  { label: 'Unmapped courses', value: unmappedCourses, detail: 'No active topic mapped', icon: 'bi-exclamation-circle', tone: 'amber' },
+                ].map(metric => {
+                  const body = (
+                    <>
+                      <span className="dashboard-metric-icon"><i className={`bi ${metric.icon}`} aria-hidden="true" /></span>
+                      <span className="dashboard-metric-label">{metric.label}</span>
+                      <strong>{metric.value === undefined ? '—' : formatCount(metric.value)}</strong>
+                      <small>{metric.detail}</small>
+                    </>
+                  );
+                  return metric.route ? (
+                    <Link className={`dashboard-metric-card tone-${metric.tone}`} key={metric.label} to={metric.route}
+                      onMouseEnter={() => preloadWorkspacePage(metric.route!)} onFocus={() => preloadWorkspacePage(metric.route!)}>
+                      {body}<i className="bi bi-arrow-up-right dashboard-metric-arrow" aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <div className={`dashboard-metric-card tone-${metric.tone}`} key={metric.label}>{body}</div>
+                  );
+                })}
+              </div>
+              <section className="dashboard-panel dashboard-curriculum-panel">
+                <div className="dashboard-panel-heading">
+                  <div><h3>Curriculum coverage</h3><p>Courses with at least one mapped active topic</p></div>
+                  <button className="dashboard-coverage-button" type="button" onClick={() => void calculateCoverage()}
+                    disabled={loading || currentCoverage?.status === 'loading' || !data.developerCourseIds || !data.developerTopicIds}>
+                    {currentCoverage?.status === 'loading' ? 'Checking mappings…' : coverageReady ? 'Recalculate coverage' : 'Calculate coverage'}
+                  </button>
+                </div>
+                <div className="dashboard-coverage-value">
+                  <strong>{coveragePercent === undefined ? '—' : `${formatCount(coveragePercent)}%`}</strong>
+                  <span>{mappedCourses === undefined ? 'Mapping coverage' : `${formatCount(mappedCourses)} of ${formatCount(mappingCourseCount ?? 0)} mapping-directory courses`}</span>
+                </div>
+                <div className="dashboard-coverage-track" aria-hidden="true">
+                  <span style={{ width: `${coveragePercent ?? 0}%` }} />
+                </div>
+                <div className="dashboard-coverage-totals">
+                  <span>Mapped <b>{mappedCourses === undefined ? '—' : formatCount(mappedCourses)}</b></span>
+                  <span>Awaiting mapping <b>{unmappedCourses === undefined ? '—' : formatCount(unmappedCourses)}</b></span>
+                </div>
+                <p className="dashboard-panel-footnote" role="status">{
+                  currentCoverage?.status === 'error' ? currentCoverage.error
+                    : currentCoverage?.status === 'loading' ? `Checked ${currentCoverage.checked} of ${currentCoverage.total} courses…`
+                    : loading ? 'Loading course and topic records…'
+                    : mappingCourseCount === undefined || !data.developerTopicIds ? 'Coverage is unavailable until the course directory and topics load successfully. Refresh data to retry.'
+                    : coverageReady ? mappingCourseCount === 0 ? 'No courses in the mapping directory.' : 'Coverage checked against active topics in the Developer service.'
+                    : 'Calculate coverage to check each course in the Developer mapping directory.'
+                }</p>
+                <p className="dashboard-panel-footnote">Mapping directory: {mappingCourseCount === undefined ? '—' : formatCount(mappingCourseCount)} courses. This directory can differ from the course library.</p>
+              </section>
+            </>
+          ) : (
+            <div className="dashboard-no-metrics"><strong>Academic overview unavailable</strong><p>Course access is not currently enabled for this account.</p></div>
+          )}
+        </>
+      ) : loading && !hasLiveData ? (
         <div className="dashboard-metric-grid" aria-label="Loading dashboard metrics">
           {Array.from({ length: roles.includes('superuser') ? 6 : isTrainerWorkspace ? 2 : 4 }, (_, index) => <div className="dashboard-metric-skeleton" key={index} />)}
         </div>
@@ -614,7 +760,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!roles.includes('superuser') && !hideTrainerQuickAccess && (
+      {!roles.includes('superuser') && !hideTrainerQuickAccess && !hideDeveloperQuickAccess && (
         <section className="dashboard-quick-section">
           <div className="dashboard-section-heading">
             <div><span>WORKSPACE</span><h2>Quick access</h2></div>
