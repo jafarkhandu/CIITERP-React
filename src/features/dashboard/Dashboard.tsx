@@ -134,16 +134,16 @@ function summarizeLeads(rows: LeadRecord[]): NonNullable<DashboardData['leads']>
 const paymentSegmentColors = ['#d8a04f', '#568ed6', '#3fa993', '#9174cb', '#c76a85', '#6f9eae'];
 
 function groupPaymentModes(modeTotals: Map<string, number>): ChartItem[] {
-  const canonicalLabels: Record<string, string> = {
-    cash: 'Cash', online: 'Online', upi: 'UPI', card: 'Card',
-    'bank transfer': 'Bank Transfer', cheque: 'Cheque', other: 'Other',
-  };
+  const canonicalLabels = new Map([
+    ['cash', 'Cash'], ['online', 'Online'], ['upi', 'UPI'], ['card', 'Card'],
+    ['bank transfer', 'Bank Transfer'], ['cheque', 'Cheque'], ['other', 'Other'],
+  ]);
   const grouped = new Map<string, ChartItem>();
   for (const [label, amount] of modeTotals) {
     const key = label.trim().toLowerCase();
     const current = grouped.get(key);
     const value = (current?.value ?? 0) + amount;
-    grouped.set(key, { label: canonicalLabels[key] ?? current?.label ?? label, value });
+    grouped.set(key, { label: canonicalLabels.get(key) ?? current?.label ?? label, value });
   }
   return [...grouped.values()]
     .sort((a, b) => b.value - a.value)
