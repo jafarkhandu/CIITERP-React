@@ -1,7 +1,8 @@
 import { apiErrorMessage } from '@/core/http/errors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useSession } from '@/core/auth/hooks';
+import { usePermissionVersion, useSession } from '@/core/auth/hooks';
+import { userSession } from '@/core/auth/session';
 import { PERMISSIONS, permissionService, type Permission } from '@/core/services/permissionService';
 import { leadApi, type LeadRecord } from '@/api/leadApi';
 import { enquiryApi } from '@/api/enquiryApi';
@@ -270,6 +271,7 @@ function buildOverview(loaded: DashboardData, role: DashboardRole | undefined) {
 
 export default function Dashboard() {
   const session = useSession();
+  usePermissionVersion();
 
   const roles = useMemo(
     () => session.roles.map((role) => role.trim().toLowerCase().replace(/[\s_-]+/g, '')),
@@ -310,6 +312,13 @@ export default function Dashboard() {
     ['developer', isDeveloper],
   ];
   const dashboardRole = dashboardRoles.find(([, enabled]) => enabled)?.[0];
+  const isTrainerWorkspace = dashboardRole === 'trainer' && roles.every(role => role === 'trainer');
+  // Match the existing My Batches sidebar role and permission checks.
+  const hasTrainerSidebarLink = userSession.hasAnyRole(['Trainer', 'Admin', 'Super User'])
+    && permissionService.hasPermission(PERMISSIONS.TRAINER_BATCH_VIEW);
+  const hideTrainerQuickAccess = isTrainerWorkspace && hasTrainerSidebarLink
+    && cards.length === 1 && cards[0].route === '/main/trainer'
+    && !permissionService.hasPermission(PERMISSIONS.FUNCTION_MANAGEMENT_VIEW);
   const scope = `${session.generation}:${dashboardRole ?? ''}`;
   const requestId = useRef(0);
   const [load, setLoad] = useState(initialLoad);
@@ -419,16 +428,18 @@ export default function Dashboard() {
     : undefined;
 
   return (
-    <main className={`dashboard-page${roles.includes('superuser') ? ' dashboard-super-user' : ''}`}>
+    <main className={`dashboard-page${roles.includes('superuser') ? ' dashboard-super-user' : isTrainerWorkspace ? ' dashboard-trainer-workspace' : ''}`}>
       <section className="dashboard-welcome">
         <div className="dashboard-welcome-copy">
-          <span className="dashboard-eyebrow">CIIT ERP · WORKSPACE OVERVIEW</span>
+          {!isTrainerWorkspace && <span className="dashboard-eyebrow">CIIT ERP · WORKSPACE OVERVIEW</span>}
           <h1>Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, {displayName}.</h1>
-          <p>Your {roleLabel} workspace at a glance{session.branch ? ` · ${session.branch}` : ''}.</p>
-          <div className="dashboard-welcome-meta">
-            <span><i className="bi bi-shield-check" aria-hidden="true" /> Role-based overview</span>
-            <span><i className="bi bi-activity" aria-hidden="true" /> Connected module data</span>
-          </div>
+          <p>{isTrainerWorkspace ? roleLabel : `Your ${roleLabel} workspace at a glance`}{session.branch ? ` · ${session.branch}` : ''}{!isTrainerWorkspace && '.'}</p>
+          {!isTrainerWorkspace && (
+            <div className="dashboard-welcome-meta">
+              <span><i className="bi bi-shield-check" aria-hidden="true" /> Role-based overview</span>
+              <span><i className="bi bi-activity" aria-hidden="true" /> Connected module data</span>
+            </div>
+          )}
         </div>
         <div className="dashboard-welcome-actions">
           <span className="dashboard-updated">{updatedAt ? `Updated ${updatedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : 'Overview'}</span>
@@ -456,7 +467,7 @@ export default function Dashboard() {
 
       {loading && !hasLiveData ? (
         <div className="dashboard-metric-grid" aria-label="Loading dashboard metrics">
-          {Array.from({ length: roles.includes('superuser') ? 6 : 4 }, (_, index) => <div className="dashboard-metric-skeleton" key={index} />)}
+          {Array.from({ length: roles.includes('superuser') ? 6 : isTrainerWorkspace ? 2 : 4 }, (_, index) => <div className="dashboard-metric-skeleton" key={index} />)}
         </div>
       ) : hasLiveData ? (
         <div className="dashboard-metric-grid">
@@ -603,7 +614,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!roles.includes('superuser') && (
+      {!roles.includes('superuser') && !hideTrainerQuickAccess && (
         <section className="dashboard-quick-section">
           <div className="dashboard-section-heading">
             <div><span>WORKSPACE</span><h2>Quick access</h2></div>
