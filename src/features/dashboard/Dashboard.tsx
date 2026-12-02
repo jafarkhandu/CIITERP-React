@@ -35,7 +35,7 @@ type ChartItem = { label: string; value: number; displayValue?: string };
 type BatchSummary = { id: number; name: string; course: string; students: number; route: string };
 type RecentPayment = { id: number; student: string; course: string; mode: string; date: string; amount: number };
 
-type PaymentSummary = { count: number; total: number; modes: ChartItem[]; recent: RecentPayment[] };
+type PaymentSummary = { count: number; total: number; modes: ChartItem[]; segmentedModes: ChartItem[]; recent: RecentPayment[] };
 type DashboardData = {
   leads?: { count: number; converted: number };
   enquiries?: number;
@@ -131,6 +131,25 @@ function summarizeLeads(rows: LeadRecord[]): NonNullable<DashboardData['leads']>
   return { count, converted };
 }
 
+const paymentSegmentColors = ['#d8a04f', '#568ed6', '#3fa993', '#9174cb', '#c76a85', '#6f9eae'];
+
+function groupPaymentModes(modeTotals: Map<string, number>): ChartItem[] {
+  const canonicalLabels: Record<string, string> = {
+    cash: 'Cash', online: 'Online', upi: 'UPI', card: 'Card',
+    'bank transfer': 'Bank Transfer', cheque: 'Cheque', other: 'Other',
+  };
+  const grouped = new Map<string, ChartItem>();
+  for (const [label, amount] of modeTotals) {
+    const key = label.trim().toLowerCase();
+    const current = grouped.get(key);
+    const value = (current?.value ?? 0) + amount;
+    grouped.set(key, { label: canonicalLabels[key] ?? current?.label ?? label, value });
+  }
+  return [...grouped.values()]
+    .sort((a, b) => b.value - a.value)
+    .map(item => ({ ...item, displayValue: formatMoney(item.value) }));
+}
+
 function summarizePayments(rows: PaymentRow[]): PaymentSummary {
   const modeTotals = new Map<string, number>();
   const latest: { row: PaymentRow; timestamp: number }[] = [];
@@ -169,7 +188,7 @@ function summarizePayments(rows: PaymentRow[]): PaymentSummary {
     amount: numberValue(row.paymentAmount),
   }));
 
-  return { count, total, modes, recent };
+  return { count, total, modes, segmentedModes: groupPaymentModes(modeTotals), recent };
 }
 
 type DashboardRole = 'admin' | 'accountant' | 'trainer' | 'group leader' | 'counsellor' | 'developer';
@@ -390,6 +409,14 @@ export default function Dashboard() {
   const hasLiveData = snapshot.metrics.length > 0;
   const chartMax = Math.max(...snapshot.pipeline.map((item) => item.value), 1);
   const paymentMax = Math.max(...snapshot.paymentModes.map((item) => item.value), 1);
+  const useSegmentedAnalytics = roles.includes('superuser');
+  const segmentedModes = data.payments?.segmentedModes ?? [];
+  const segmentTotal = segmentedModes.reduce((sum, item) => sum + item.value, 0);
+  const canShowSegments = Number.isFinite(segmentTotal) && segmentTotal > 0
+    && segmentedModes.every(item => Number.isFinite(item.value) && item.value >= 0);
+  const conversionRate = data.leads && data.leads.count > 0
+    ? Math.round(data.leads.converted * 1000 / data.leads.count) / 10
+    : undefined;
 
   return (
     <main className={`dashboard-page${roles.includes('superuser') ? ' dashboard-super-user' : ''}`}>
@@ -452,34 +479,91 @@ export default function Dashboard() {
       )}
 
       {(snapshot.pipeline.length > 0 || snapshot.paymentModes.length > 0) && (
-        <section className="dashboard-insights-grid">
-          {snapshot.pipeline.length > 0 && (
-            <article className="dashboard-panel">
-              <div className="dashboard-panel-heading"><div><span>SALES ACTIVITY</span><h3>Pipeline snapshot</h3></div><span className="dashboard-panel-icon blue"><i className="bi bi-bar-chart-line" /></span></div>
-              <div className="dashboard-bars">
-                {snapshot.pipeline.map((item) => (
-                  <div className="dashboard-bar-row" key={item.label}>
-                    <div className="dashboard-bar-label"><span>{item.label}</span><strong>{formatCount(item.value)}</strong></div>
-                    <div className="dashboard-bar-track"><span style={{ width: `${Math.max(item.value / chartMax * 100, item.value > 0 ? 2 : 0)}%` }} /></div>
+        <section className={`dashboard-insights-grid${useSegmentedAnalytics ? ' dashboard-segmented-insights' : ''}`}>
+          {useSegmentedAnalytics ? (
+            <>
+              {snapshot.pipeline.length > 0 && (
+                <article className="dashboard-panel dashboard-segmented-sales">
+                  <div className="dashboard-segmented-heading">
+                    <h3>Sales performance</h3>
+                    <i className="bi bi-activity" aria-hidden="true" />
                   </div>
-                ))}
-              </div>
-              <p className="dashboard-panel-footnote">Based on loaded records, not forecasted values.</p>
-            </article>
-          )}
-          {snapshot.paymentModes.length > 0 && (
-            <article className="dashboard-panel">
-              <div className="dashboard-panel-heading"><div><span>COLLECTIONS</span><h3>Payment modes</h3></div><span className="dashboard-panel-icon amber"><i className="bi bi-wallet2" /></span></div>
-              <div className="dashboard-bars payment-bars">
-                {snapshot.paymentModes.map((item) => (
-                  <div className="dashboard-bar-row" key={item.label}>
-                    <div className="dashboard-bar-label"><span>{item.label}</span><strong>{item.displayValue}</strong></div>
-                    <div className="dashboard-bar-track"><span style={{ width: `${Math.max(item.value / paymentMax * 100, item.value > 0 ? 2 : 0)}%` }} /></div>
+                  <div className="dashboard-conversion-summary">
+                    <strong>{conversionRate === undefined ? '—' : `${formatCount(conversionRate)}%`}</strong>
+                    <div>
+                      <span>Conversion rate</span>
+                      <small>{data.leads ? `${formatCount(data.leads.converted)} of ${formatCount(data.leads.count)} leads converted` : 'Lead data unavailable'}</small>
+                    </div>
                   </div>
-                ))}
-              </div>
-              <p className="dashboard-panel-footnote">Payment amount totals grouped by the recorded payment mode.</p>
-            </article>
+                  <dl className="dashboard-sales-counts">
+                    <div><dt>Leads</dt><dd>{data.leads ? formatCount(data.leads.count) : '—'}</dd></div>
+                    <div><dt>Enquiries</dt><dd>{data.enquiries === undefined ? '—' : formatCount(data.enquiries)}</dd></div>
+                  </dl>
+                  <p className="dashboard-panel-footnote">Based on loaded records, not forecasted values.</p>
+                </article>
+              )}
+              {segmentedModes.length > 0 && (
+                <article className="dashboard-panel dashboard-segmented-payments">
+                  <div className="dashboard-segmented-heading">
+                    <h3>Payment breakdown</h3>
+                    <i className="bi bi-wallet2" aria-hidden="true" />
+                  </div>
+                  {canShowSegments ? (
+                    <div className="dashboard-payment-segments" aria-hidden="true">
+                      {segmentedModes.map((item, index) => item.value > 0 && (
+                        <span key={item.label} style={{ width: `${item.value / segmentTotal * 100}%`, backgroundColor: paymentSegmentColors[index % paymentSegmentColors.length] }} />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="dashboard-segments-unavailable">{
+                      segmentedModes.every(item => item.value === 0)
+                        ? 'No collected amount to visualize.'
+                        : 'Proportional chart unavailable for these amounts.'
+                    }</p>
+                  )}
+                  <dl className="dashboard-payment-legend">
+                    {segmentedModes.map((item, index) => (
+                      <div key={item.label}>
+                        <dt><span aria-hidden="true" style={{ backgroundColor: paymentSegmentColors[index % paymentSegmentColors.length] }} />{item.label}</dt>
+                        <dd>{item.displayValue}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="dashboard-panel-footnote">Payment totals by recorded mode; equivalent capitalization grouped.</p>
+                </article>
+              )}
+            </>
+          ) : (
+            <>
+              {snapshot.pipeline.length > 0 && (
+                <article className="dashboard-panel">
+                  <div className="dashboard-panel-heading"><div><span>SALES ACTIVITY</span><h3>Pipeline snapshot</h3></div><span className="dashboard-panel-icon blue"><i className="bi bi-bar-chart-line" /></span></div>
+                  <div className="dashboard-bars">
+                    {snapshot.pipeline.map((item) => (
+                      <div className="dashboard-bar-row" key={item.label}>
+                        <div className="dashboard-bar-label"><span>{item.label}</span><strong>{formatCount(item.value)}</strong></div>
+                        <div className="dashboard-bar-track"><span style={{ width: `${Math.max(item.value / chartMax * 100, item.value > 0 ? 2 : 0)}%` }} /></div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="dashboard-panel-footnote">Based on loaded records, not forecasted values.</p>
+                </article>
+              )}
+              {snapshot.paymentModes.length > 0 && (
+                <article className="dashboard-panel">
+                  <div className="dashboard-panel-heading"><div><span>COLLECTIONS</span><h3>Payment modes</h3></div><span className="dashboard-panel-icon amber"><i className="bi bi-wallet2" /></span></div>
+                  <div className="dashboard-bars payment-bars">
+                    {snapshot.paymentModes.map((item) => (
+                      <div className="dashboard-bar-row" key={item.label}>
+                        <div className="dashboard-bar-label"><span>{item.label}</span><strong>{item.displayValue}</strong></div>
+                        <div className="dashboard-bar-track"><span style={{ width: `${Math.max(item.value / paymentMax * 100, item.value > 0 ? 2 : 0)}%` }} /></div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="dashboard-panel-footnote">Payment amount totals grouped by the recorded payment mode.</p>
+                </article>
+              )}
+            </>
           )}
         </section>
       )}
