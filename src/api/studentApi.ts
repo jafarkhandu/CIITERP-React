@@ -179,7 +179,7 @@ export const studentApi = {
   },
 
   async getRegistrations(): Promise<Record<string, unknown>[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.studentRegistration}/get-all`);
+    const { data } = await http.get(`${API_ENDPOINTS.registration}/get-all-registrations`);
     const rows = extractRows(data);
 
     // The registration endpoint may return student records with registrations
