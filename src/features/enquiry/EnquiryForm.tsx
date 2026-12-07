@@ -245,8 +245,8 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       navigate('/main/enquiry');
     } catch (requestError: any) {
       const message = apiErrorMessage(requestError, editMode ? 'Unable to update enquiry.' : 'Unable to create enquiry.');
-      setError(!linkedLeadId && /lead\s*id.*required/i.test(message)
-        ? 'The server requires a linked lead. Select the matching existing lead below. For direct enquiries without a lead, backend support is required.'
+      setError(!linkedLeadId && /invalid\s+lead\s*id|lead\s*id.*(?:required|invalid)/i.test(message)
+        ? 'The server rejected an enquiry without a linked lead. Direct enquiries require backend support for a null Lead ID. If this candidate has an existing lead, select it below.'
         : message);
     } finally {
       setSaving(false);

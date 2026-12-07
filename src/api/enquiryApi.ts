@@ -4,7 +4,7 @@ import { extractRows } from '@/api/studentApi';
 
 export interface EnquiryRecord {
   enquiryId: number;
-  leadId?: number;
+  leadId?: number | null;
   enquiryDate: string;
   candidateName: string;
   gender: string;
@@ -35,7 +35,9 @@ export const enquiryApi = {
     return response.data?.data ?? response.data?.result ?? response.data;
   },
   async create(enquiry: Omit<EnquiryRecord, 'enquiryId'>): Promise<unknown> {
-    return (await http.post(`${baseUrl}/Create`, enquiry)).data;
+    // A direct enquiry has no related lead; keep the nullable field in JSON.
+    const payload = { ...enquiry, leadId: enquiry.leadId ?? null };
+    return (await http.post(`${baseUrl}/Create`, payload)).data;
   },
   async update(id: number, enquiry: EnquiryRecord): Promise<unknown> {
     return (await http.put(`${baseUrl}/Update/${id}`, enquiry)).data;
