@@ -55,11 +55,11 @@ export const leadApi = {
   },
   async getById(id: number): Promise<LeadRecord> {
     requirePositiveId(id, 'leadId');
-    return unwrap<LeadRecord>((await http.get(`${leadBase}/${id}`)).data);
+    return unwrap<LeadRecord>((await http.get(`${leadBase}/GetById/${id}`)).data);
   },
   async getBySource(sourceId: number): Promise<LeadRecord[]> {
     requirePositiveId(sourceId, 'sourceId');
-    return extractRows((await http.get(`${leadBase}/source/${sourceId}`)).data) as unknown as LeadRecord[];
+    return extractRows((await http.get(`${leadBase}/GetBySourceId/${sourceId}`)).data) as unknown as LeadRecord[];
   },
   async create(lead: Omit<LeadRecord, 'leadId'>): Promise<LeadRecord> {
     return unwrap<LeadRecord>((await http.post(`${leadBase}/Create`, lead)).data);
@@ -74,17 +74,17 @@ export const leadApi = {
   },
   async restore(id: number): Promise<void> {
     requirePositiveId(id, 'leadId');
-    await http.put(`${leadBase}/restore/${id}`, {});
+    await http.put(`${leadBase}/Restore/${id}`, {});
   },
   async getSources(): Promise<LeadSourceRecord[]> {
-    return extractRows((await http.get(`${API_ENDPOINTS.lead}/LeadSource`)).data) as unknown as LeadSourceRecord[];
+    return extractRows((await http.get(`${API_ENDPOINTS.lead}/LeadSource/GetAll`)).data) as unknown as LeadSourceRecord[];
   },
   async getFollowups(leadId: number): Promise<LeadFollowupRecord[]> {
     requirePositiveId(leadId, 'leadId');
-    return extractRows((await http.get(`${followupBase}/lead/${leadId}`)).data) as unknown as LeadFollowupRecord[];
+    return extractRows((await http.get(`${followupBase}/GetByLeadId/${leadId}`)).data) as unknown as LeadFollowupRecord[];
   },
   async getAllFollowups(): Promise<LeadFollowupRecord[]> {
-    return extractRows((await http.get(followupBase)).data) as unknown as LeadFollowupRecord[];
+    return extractRows((await http.get(`${followupBase}/GetAll`)).data) as unknown as LeadFollowupRecord[];
   },
   async getFollowupById(id: number): Promise<LeadFollowupRecord> {
     requirePositiveId(id, 'leadFollowupId');
@@ -95,7 +95,7 @@ export const leadApi = {
   },
   async updateFollowup(id: number, followup: LeadFollowupRecord): Promise<unknown> {
     requirePositiveId(id, 'leadFollowupId');
-    return (await http.put(`${followupBase}/Update`, followup)).data;
+    return (await http.put(`${followupBase}/Update/${id}`, followup)).data;
   },
   async removeFollowup(id: number): Promise<void> {
     requirePositiveId(id, 'leadFollowupId');
@@ -103,6 +103,6 @@ export const leadApi = {
   },
   async restoreFollowup(id: number): Promise<void> {
     requirePositiveId(id, 'leadFollowupId');
-    await http.put(`${followupBase}/restore/${id}`, {});
+    await http.put(`${followupBase}/Restore/${id}`, {});
   },
 };

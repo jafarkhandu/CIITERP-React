@@ -37,7 +37,7 @@ export const enquiryApi = {
     return (await http.post(`${baseUrl}/Create`, enquiry)).data;
   },
   async update(id: number, enquiry: EnquiryRecord): Promise<unknown> {
-    return (await http.put(`${baseUrl}/Update`, enquiry)).data;
+    return (await http.put(`${baseUrl}/Update/${id}`, enquiry)).data;
   },
   async remove(id: number): Promise<void> {
     await http.delete(`${baseUrl}/Delete/${id}`);
@@ -46,13 +46,13 @@ export const enquiryApi = {
     await http.put(`${baseUrl}/Restore/${id}`, {});
   },
   async getFollowups(id: number): Promise<Record<string, unknown>[]> {
-    return extractRows((await http.get(`${followupUrl}/enquiry/${id}`)).data);
+    return extractRows((await http.get(`${followupUrl}/GetByEnquiryId/${id}`)).data);
   },
   async getFollowupsAll(): Promise<Record<string, unknown>[]> {
-    return extractRows((await http.get(followupUrl)).data);
+    return extractRows((await http.get(`${followupUrl}/GetAll`)).data);
   },
   async getFollowupById(id: number): Promise<Record<string, unknown>> {
-    const data = (await http.get(`${followupUrl}/${id}`)).data;
+    const data = (await http.get(`${followupUrl}/GetById/${id}`)).data;
     return data?.data ?? data?.result ?? data;
   },
   async createFollowup(followup: unknown): Promise<unknown> {
@@ -68,6 +68,6 @@ export const enquiryApi = {
     await http.put(`${followupUrl}/restore/${id}`, {});
   },
   async getQualifications(): Promise<Record<string, unknown>[]> {
-    return extractRows((await http.get(`${API_ENDPOINTS.lead}/Qualification`)).data);
+    return extractRows((await http.get(`${API_ENDPOINTS.lead}/Qualification/GetAll`)).data);
   },
 };

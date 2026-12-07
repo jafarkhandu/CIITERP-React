@@ -22,8 +22,8 @@ const LOOKUP_CACHE_TTL_MS = 60_000;
 const lookupUrls = new Set([
   `${API_ENDPOINTS.branch}/get-all`,
   `${API_ENDPOINTS.roles}/get-roles`,
-  `${API_ENDPOINTS.lead}/LeadSource`,
-  `${API_ENDPOINTS.lead}/Qualification`,
+  `${API_ENDPOINTS.lead}/LeadSource/GetAll`,
+  `${API_ENDPOINTS.lead}/Qualification/GetAll`,
   `${API_ENDPOINTS.batchManagement}/Batch/topics`,
   `${API_ENDPOINTS.batchManagement}/Employee/get-all-for-dropdown`,
 ]);

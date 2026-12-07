@@ -23,14 +23,14 @@ function requirePositiveId(id: number): void {
 
 export const enquiryFollowupApi = {
   getAll: async (): Promise<EnquiryFollowupRecord[]> =>
-    extractRows((await http.get(baseUrl)).data) as unknown as EnquiryFollowupRecord[],
+    extractRows((await http.get(`${baseUrl}/GetAll`)).data) as unknown as EnquiryFollowupRecord[],
   getByEnquiryId: async (enquiryId: number) => {
     requirePositiveId(enquiryId);
-    return extractRows((await http.get(`${baseUrl}/enquiry/${enquiryId}`)).data);
+    return extractRows((await http.get(`${baseUrl}/GetByEnquiryId/${enquiryId}`)).data);
   },
   getById: async (id: number) => {
     requirePositiveId(id);
-    return (await http.get(`${baseUrl}/${id}`)).data;
+    return (await http.get(`${baseUrl}/GetById/${id}`)).data;
   },
   create: async (payload: EnquiryFollowupRecord) => (await http.post(`${baseUrl}/Create`, payload)).data,
   update: async (id: number, payload: EnquiryFollowupRecord) => {
