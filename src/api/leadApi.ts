@@ -51,7 +51,7 @@ const followupBase = `${API_ENDPOINTS.lead}/LeadFollowup`;
 
 export const leadApi = {
   async getAll(): Promise<LeadRecord[]> {
-    return extractRows((await http.get(leadBase)).data) as unknown as LeadRecord[];
+    return extractRows((await http.get(`${leadBase}/GetAll`)).data) as unknown as LeadRecord[];
   },
   async getById(id: number): Promise<LeadRecord> {
     requirePositiveId(id, 'leadId');
