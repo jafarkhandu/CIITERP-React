@@ -351,27 +351,34 @@ export default function StudentAccount() {
     setBatchesLoading(true);
     setBatchesError('');
 
-    studentBatchApi.getMyBatches()
-      .then((rows) => {
-        if (!active) return;
-
-        const ownedRegistrations = nestedRows(studentRecord, 'registrations', 'Registrations');
-        const registrationIds = new Set(
-          [...ownedRegistrations, studentRecord]
-            .filter((row) => {
-              const ownerId = readField(row, 'studentId', 'student_Id', 'student_id', 'StudentId');
-              return ownerId === null || Number(ownerId) === studentId;
-            })
-            .map((row) => Number(readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId')))
-            .filter((id) => Number.isInteger(id) && id > 0),
-        );
-
-        const ownBatches = rows.filter((row) => {
+    const ownedRegistrations = nestedRows(studentRecord, 'registrations', 'Registrations');
+    const registrationIds = new Set(
+      [...ownedRegistrations, studentRecord]
+        .filter((row) => {
           const ownerId = readField(row, 'studentId', 'student_Id', 'student_id', 'StudentId');
-          if (ownerId !== null && Number(ownerId) !== studentId) return false;
-          const registrationId = readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId');
-          return registrationId === null || registrationIds.has(Number(registrationId));
-        });
+          return ownerId === null || Number(ownerId) === studentId;
+        })
+        .map((row) => Number(readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId')))
+        .filter((id) => Number.isSafeInteger(id) && id > 0),
+    );
+
+    // Only request batches for registrations belonging to the verified student.
+    // The API must also enforce registration ownership using the Student JWT.
+    Promise.all([...registrationIds].map(async (registrationId) => {
+      const rows = await studentBatchApi.getByRegistration(registrationId);
+      return rows.filter((row) => {
+        const ownerId = readField(row, 'studentId', 'student_Id', 'student_id', 'StudentId');
+        const returnedRegistrationId = readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId');
+        return (ownerId === null || Number(ownerId) === studentId) &&
+          (returnedRegistrationId === null || Number(returnedRegistrationId) === registrationId);
+      }).map((row) => ({ ...row, registrationId }));
+    }))
+      .then((results) => {
+        if (!active) return;
+        // Keep the existing verified nested-batch fallback if registration IDs
+        // were not provided by the registration API.
+        if (!registrationIds.size && nestedRows(studentRecord, 'batches', 'Batches').length) return;
+        const ownBatches = results.flat();
         setMyBatchResult({ studentId, rows: ownBatches });
       })
       .catch((error: unknown) => {

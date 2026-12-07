@@ -92,6 +92,11 @@ export const batchStudentApi = {
  * student from the authenticated JWT; never request a global roster here.
  */
 export const studentBatchApi = {
+  getByRegistration: async (registrationId: number): Promise<Record<string, unknown>[]> => {
+    requirePositiveId(registrationId, 'registrationId');
+    const { data } = await http.get(`${API_ENDPOINTS.studentBatch}/get-student-batches/${registrationId}`);
+    return verifiedAttendanceRows(data);
+  },
   getMyBatches: async (): Promise<Record<string, unknown>[]> => {
     const { data } = await http.get(`${studentUrl}/my-batches`);
     return extractRows(data);

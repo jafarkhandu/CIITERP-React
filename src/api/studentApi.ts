@@ -149,7 +149,7 @@ export const studentApi = {
   },
 
   async registerStudent(payload: RegistrationRequest): Promise<unknown> {
-    const { data } = await http.post(`${registrationBase}/register`, payload);
+    const { data } = await http.post(`${registrationBase}/NewStudentRegistration`, payload);
     return data;
   },
 
@@ -174,7 +174,7 @@ export const studentApi = {
 
   async getRegistrationById(studentId: number): Promise<unknown> {
     if (!Number.isInteger(studentId) || studentId <= 0) throw new Error('studentId must be a positive integer.');
-    const { data } = await http.get(`${registrationBase}/get-by-id/${studentId}`);
+    const { data } = await http.get(`${registrationBase}/GetNewRegisteredStudentByStudentId/${studentId}`);
     return data;
   },
 
@@ -237,7 +237,7 @@ export const studentApi = {
 
   async downloadInvoice(registrationId: number, paymentId: number): Promise<Blob> {
     const response = await http.get(
-      `${paymentBase}/registration/${registrationId}/payment/${paymentId}/invoice/download`,
+      `${paymentBase}/registration/${registrationId}/payment/${paymentId}/invoice/download-invoice`,
       { responseType: 'blob' },
     );
     return response.data as Blob;

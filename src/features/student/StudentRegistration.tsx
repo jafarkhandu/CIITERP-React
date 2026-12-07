@@ -193,7 +193,7 @@ export default function StudentRegistration() {
       }
       loadLookup('branches', directoryApi.getBranches, setBranches);
       loadLookup('qualifications', async () => {
-        const { data } = await http.get(API_ENDPOINTS.lead + '/Qualification');
+        const { data } = await http.get(`${API_ENDPOINTS.studentQualification}/get-all-studnet-qualifications`);
         const rows: Row[] = Array.isArray(data) ? data : data?.data ?? data?.result ?? data?.items ?? data?.$values ?? [];
         return rows.map((row) => ({
           qualificationId: Number(pick(row, 'qualificationId', 'qualification_Id', 'qualification_id', 'QualificationId', 'id') ?? 0),

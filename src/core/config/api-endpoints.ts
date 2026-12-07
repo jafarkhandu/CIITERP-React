@@ -25,6 +25,8 @@ export const API_ENDPOINTS = Object.freeze({
   studentLogin: `${student}/StudentLogin`,
   studentRegistration: `${student}/StudentRegistration`,
   registration: `${student}/Registration`,
+  studentQualification: `${student}/StudentQualification`,
+  studentBatch: `${student}/StudentBatch`,
   studentDetails: `${student}/StudentDetails`,
   studentPayment: `${student}/StudentPayment`,
   studentAttendance: `${student}/StudentAttendance`,
