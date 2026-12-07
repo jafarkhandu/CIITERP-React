@@ -83,7 +83,7 @@ export const batchStudentApi = {
   },
   getRegistrations: async (batchId: number) => {
     requirePositiveId(batchId, 'batchId');
-    return extractRows((await http.get(`${studentUrl}/registrations`, { params: { batchId } })).data);
+    return extractRows((await http.get(`${API_ENDPOINTS.registration}/all-eligible-students-for-the-batch/${batchId}`)).data);
   },
 };
 
