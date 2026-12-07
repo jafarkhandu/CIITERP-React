@@ -4,6 +4,7 @@ import { extractRows } from '@/api/studentApi';
 
 export interface EnquiryRecord {
   enquiryId: number;
+  leadId?: number;
   enquiryDate: string;
   candidateName: string;
   gender: string;

@@ -7,6 +7,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { enquiryApi, type EnquiryRecord } from '@/api/enquiryApi';
 import { directoryApi } from '@/api/directoryApi';
+import { leadApi, type LeadRecord } from '@/api/leadApi';
 import { sendAutomaticEmail } from '@/core/notifications/automaticEmail';
 import { getEnquiryLeadSources, useEnquiryOptions } from './useEnquiryOptions';
 import './Enquiry.css';
@@ -34,6 +35,38 @@ function isValidIndianMobile(number: string): boolean {
   return /^[6-9]\d{9}$/.test(number) && !/^(\d)\1{9}$/.test(number);
 }
 
+function readLeadId(value: unknown): number | undefined {
+  if (typeof value !== 'number' && typeof value !== 'string') return undefined;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
+function matchingEnquiryLeads(leads: LeadRecord[], email: string, mobile: string) {
+  const emailKey = email.trim().toLowerCase();
+  const mobileKey = isValidIndianMobile(mobile) ? mobile : '';
+  const matches = new Map<number, { id: number; name: string }>();
+
+  for (const lead of leads) {
+    const row = lead as unknown as Record<string, unknown>;
+    const id = readLeadId(row.leadId ?? row.LeadId ?? row.lead_id ?? row.lead_Id ?? row.id);
+    const deleted = row.isDeleted ?? row.is_deleted ?? row.deleted;
+    if (!id || row.deletedAt || row.deleted_at || row.DeletedAt ||
+        deleted === true || deleted === 1 || deleted === '1' || deleted === 'true') continue;
+
+    const leadEmail = String(row.emailAddress ?? row.email_address ?? row.email ?? '').trim().toLowerCase();
+    const leadMobile = String(row.mobileNumber ?? row.mobile_number ?? row.mobile ?? '').trim();
+    const emailMatches = Boolean(emailKey && leadEmail && emailKey === leadEmail);
+    const mobileMatches = Boolean(mobileKey && leadMobile && mobileKey === leadMobile);
+    // Do not offer a lead if another supplied contact field contradicts it.
+    if (emailKey && leadEmail && !emailMatches) continue;
+    if (mobileKey && leadMobile && !mobileMatches) continue;
+    if (!emailMatches && !mobileMatches) continue;
+
+    matches.set(id, { id, name: String(row.candidateName ?? row.candidate_name ?? row.name ?? '').trim() });
+  }
+  return [...matches.values()];
+}
+
 export default function EnquiryForm() {
   const { id = '' } = useParams();
   return <EnquiryFormPage key={id} enquiryId={Number(id)} />;
@@ -46,6 +79,9 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
   const branchOptions = useEnquiryOptions(directoryApi.getBranches);
   const qualificationOptions = useEnquiryOptions(enquiryApi.getQualifications);
   const sourceOptions = useEnquiryOptions(getEnquiryLeadSources);
+  const [savedLeadId, setSavedLeadId] = useState<number | undefined>(undefined);
+  const leadOptions = useEnquiryOptions(leadApi.getAll, !savedLeadId);
+  const matchingLeads = matchingEnquiryLeads(leadOptions.rows, form.emailAddress, form.mobileNumber);
   const { rows: branches } = branchOptions;
   const { rows: qualifications } = qualificationOptions;
   const { rows: leadSources } = sourceOptions;
@@ -102,10 +138,13 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
           setRecordError('Saved enquiry could not be verified.');
           return;
         }
+        const linkedLeadId = readLeadId(item.leadId ?? item.LeadId ?? item.lead_id ?? item.lead_Id);
+        setSavedLeadId(linkedLeadId);
         setSavedSourceId(Number(item.sourceId ?? item.source_id ?? item.source_Id ?? 0));
         setForm({
           ...initialForm,
           ...item,
+          leadId: linkedLeadId,
           enquiryDate: calendarInput(item.enquiryDate ?? item.enquiry_date),
           candidateName: String(item.candidateName ?? item.candidate_name ?? ''),
           gender: String(item.gender ?? ''),
@@ -167,8 +206,15 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       setError('A selected lead source is unavailable or ambiguous. Remove it and select an available source.');
       return;
     }
+    const linkedLeadId = savedLeadId ?? form.leadId;
+    if (!savedLeadId && linkedLeadId && (leadOptions.error || leadOptions.loading ||
+        !matchingLeads.some((lead) => lead.id === linkedLeadId))) {
+      setError('The selected lead no longer matches the candidate. Select the correct lead again.');
+      return;
+    }
     const payload: any = {
       ...form,
+      leadId: linkedLeadId,
       branchId: branch.id,
       branchName: branch.name,
       qualificationId: Number(form.qualificationId),
@@ -180,6 +226,10 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       leadSources: matchingSources.map((source) => source?.sourceName ?? '').join(', '),
       interestedTopics: form.interestedTopics.trim(),
     };
+    // The API uses a single canonical LeadId field; avoid duplicate aliases from saved records.
+    delete payload.LeadId;
+    delete payload.lead_id;
+    delete payload.lead_Id;
     setSaving(true);
     try {
       if (editMode) {
@@ -194,7 +244,10 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       }
       navigate('/main/enquiry');
     } catch (requestError: any) {
-      setError(apiErrorMessage(requestError, (editMode ? 'Unable to update enquiry.' : 'Unable to create enquiry.')));
+      const message = apiErrorMessage(requestError, editMode ? 'Unable to update enquiry.' : 'Unable to create enquiry.');
+      setError(!linkedLeadId && /lead\s*id.*required/i.test(message)
+        ? 'The server requires a linked lead. Select the matching existing lead below. For direct enquiries without a lead, backend support is required.'
+        : message);
     } finally {
       setSaving(false);
     }
@@ -245,6 +298,21 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
                 <small id="enquiry-mobile-error" className="enquiry-field-error" role="alert">{mobileError}</small>
               )}
             </label>
+            {savedLeadId ? <label>Linked Lead ID:<input value={savedLeadId} readOnly /></label> : (
+              <label>Linked Lead (if available):
+                <select value={form.leadId ?? ''} disabled={saving || leadOptions.loading || leadOptions.error}
+                  onChange={(event) => change('leadId', readLeadId(event.target.value))}>
+                  <option value="">No linked lead (direct enquiry)</option>
+                  {form.leadId && !matchingLeads.some(lead => lead.id === form.leadId) && (
+                    <option value={form.leadId}>Previously selected lead (no longer matches)</option>
+                  )}
+                  {matchingLeads.map(lead => <option key={lead.id} value={lead.id}>#{lead.id} — {lead.name || 'Matching lead'}</option>)}
+                </select>
+                {leadOptions.loading ? <small>Loading existing leads…</small>
+                  : leadOptions.error ? <small>Unable to load existing leads. <button type="button" onClick={leadOptions.retry}>Retry</button></small>
+                  : <small>Enter the candidate's email or mobile number to find matching leads.</small>}
+              </label>
+            )}
             <label>Birth Date:
               <input type="date" min={MIN_BIRTH_DATE} max={localToday()} value={form.birthDate}
                 onChange={(e) => change('birthDate', e.target.value)}
