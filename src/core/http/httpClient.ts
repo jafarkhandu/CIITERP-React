@@ -1,7 +1,7 @@
 // Port of AuthInterceptors.ts (Angular HttpInterceptorFn) to an axios instance.
 //
 //  - public auth endpoints are sent untouched
-//  - lead API (direct host) is sent without JWT, same as before
+//  - protected lead and enquiry APIs use the same JWT flow as other ERP services
 //  - valid access token  -> Authorization: Bearer <token>
 //  - expired / missing access token + refresh token -> refresh first, then send
 //  - 401 from server -> refresh once (shared between parallel requests) and retry
@@ -110,7 +110,6 @@ const PUBLIC_URLS = [
 ];
 
 const isPublic = (url: string) => PUBLIC_URLS.some((p) => url.includes(p));
-const isLeadDirect = (url: string) => url.startsWith(`${API_ENDPOINTS.lead}/`);
 
 function redirectToLogin() {
   console.log('Session expired. Redirecting to login.');
@@ -191,9 +190,6 @@ http.interceptors.request.use(async (config: SessionRequestConfig) => {
   config._session = session;
   const token = tokenService.getAccessToken();
 
-  // The lead service still receives no bearer. Scope its GET cache to this ERP session.
-  if (isLeadDirect(url)) return token ? withShortGetCache(config, token) : config;
-
   if (token && !tokenService.isAccessTokenExpired()) {
     setBearer(config, token);
     return withShortGetCache(config, token);
@@ -222,7 +218,7 @@ http.interceptors.response.use(
   async (error: AxiosError) => {
     const config = error.config as SessionRequestConfig | undefined;
     const session = config?._session;
-    if (error.response?.status !== 401 || !session || config._retried || isLeadDirect(config.url ?? '')) {
+    if (error.response?.status !== 401 || !session || config._retried) {
       throw error;
     }
 
