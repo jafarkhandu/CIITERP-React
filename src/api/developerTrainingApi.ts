@@ -151,7 +151,7 @@ export const trainingTopicApi = {
     await http.delete(`${root}/TrainingTopic/delete/${topicId}`);
   },
   async restore(topicId: number): Promise<void> {
-    await http.patch(`${root}/TrainingTopic/restore/${topicId}`, {});
+    await http.put(`${root}/TrainingTopic/restore/${topicId}`, {});
   },
 };
 
@@ -170,7 +170,7 @@ export const trainingTopicContentApi = {
     await http.delete(`${root}/TrainingTopicContent/delete/${contentId}`);
   },
   async restore(contentId: number): Promise<void> {
-    await http.patch(`${root}/TrainingTopicContent/restore/${contentId}`, {});
+    await http.put(`${root}/TrainingTopicContent/restore/${contentId}`, {});
   },
 };
 
@@ -202,6 +202,6 @@ export const trainingCourseTopicApi = {
     await http.delete(`${root}/TrainingCourseTopic/delete/${courseTopicId}`);
   },
   async restore(courseTopicId: number): Promise<void> {
-    await http.patch(`${root}/TrainingCourseTopic/restore/${courseTopicId}`, {});
+    await http.put(`${root}/TrainingCourseTopic/restore/${courseTopicId}`, {});
   },
 };
