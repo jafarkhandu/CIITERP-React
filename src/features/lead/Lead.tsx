@@ -33,6 +33,31 @@ function normalizeLead(raw: any): LeadRecord {
   };
 }
 
+// The source endpoint may return active records without a numeric flag.
+function activeLeadSources(sources: LeadSourceRecord[]): LeadSourceRecord[] {
+  const seen = new Set<number>();
+  const active: LeadSourceRecord[] = [];
+
+  for (const source of sources) {
+    const row = source as unknown as Record<string, unknown>;
+    const id = Number(row.sourceId ?? row.source_Id ?? row.source_id ?? row.SourceId ?? row.leadSourceId ?? row.id ?? 0);
+    const rawName = row.sourceName ?? row.source_Name ?? row.source_name ?? row.SourceName ?? row.leadSourceName ?? row.name;
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    const flag = row.flag ?? row.Flag;
+    const deletedAt = row.deletedAt ?? row.deleted_at ?? row.DeletedAt;
+    const deleted = row.isDeleted ?? row.is_deleted ?? row.IsDeleted ?? row.deleted;
+    const isActive = flag == null || flag === 1 || flag === '1' || flag === true || flag === 'true';
+    const isDeleted = Boolean(deletedAt) || deleted === true || deleted === 1 || deleted === '1' || deleted === 'true';
+
+    if (!Number.isSafeInteger(id) || id <= 0 || !name || !isActive || isDeleted || seen.has(id)) continue;
+
+    seen.add(id);
+    active.push({ ...source, sourceId: id, sourceName: name });
+  }
+
+  return active.sort((a, b) => a.sourceName.localeCompare(b.sourceName));
+}
+
 function localDateValue(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -95,8 +120,9 @@ export default function Lead() {
 
     void leadApi.getSources().then((data) => {
       if (version === loadVersion.current) {
-        setSources(data.filter((source) => source.flag === 1 && source.deletedAt == null)
-          .sort((a, b) => a.sourceName.localeCompare(b.sourceName)));
+        const active = activeLeadSources(data);
+        setSources(active);
+        if (!active.length) setSourceError('No active lead sources found. Please retry or contact your administrator.');
       }
     }).catch((cause: unknown) => {
       if (version === loadVersion.current) {
