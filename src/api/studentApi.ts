@@ -76,7 +76,7 @@ export interface RegistrationRequest {
   paymentDescription: string;
 }
 
-/** Swagger model for PUT /StudentDetails/my-profile. */
+/** Swagger model for PUT /StudentDetails/update-student-profile. */
 export interface StudentMyProfilePayload {
   studentId: number;
   studentName: string;
@@ -110,31 +110,31 @@ const paymentBase = API_ENDPOINTS.studentPayment;
 export const studentApi = {
   async getBatchAttendance(batchId: number): Promise<unknown> {
     if (!Number.isSafeInteger(batchId) || batchId <= 0) throw new Error('Valid batch ID required.');
-    const { data } = await http.get(`${API_ENDPOINTS.studentAttendance}/batch/${batchId}/attendance`);
+    const { data } = await http.get(`${API_ENDPOINTS.studentAttendance}/get-student-batch-attendance/${batchId}/attendance`);
     return data;
   },
 
   async getStudentDetailsById(studentId: number): Promise<unknown> {
     if (!Number.isSafeInteger(studentId) || studentId <= 0) throw new Error('Valid student ID required.');
-    const { data } = await http.get(`${API_ENDPOINTS.studentDetails}/get-by-id/${studentId}`);
+    const { data } = await http.get(`${API_ENDPOINTS.studentDetails}/get-student-details-by-id/${studentId}`);
     return data;
   },
 
   async updateMyProfile(payload: StudentMyProfilePayload): Promise<unknown> {
     if (!Number.isSafeInteger(payload.studentId) || payload.studentId <= 0) throw new Error('Valid student ID required.');
-    const { data } = await http.put(`${API_ENDPOINTS.studentDetails}/my-profile`, payload);
+    const { data } = await http.put(`${API_ENDPOINTS.studentDetails}/update-student-profile`, payload);
     return data;
   },
 
   async uploadMyProfilePhoto(file: File): Promise<unknown> {
     const form = new FormData();
     form.append('profilePhoto', file, file.name);
-    const { data } = await http.put(`${API_ENDPOINTS.studentDetails}/my-profile/photo`, form);
+    const { data } = await http.put(`${API_ENDPOINTS.studentDetails}/update-student-profile/photo`, form);
     return data;
   },
 
   async getStudents(): Promise<StudentRow[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.studentDetails}/get-all`);
+    const { data } = await http.get(`${API_ENDPOINTS.studentDetails}/get-all-students`);
     return extractRows(data).map((row) => ({
       ...row,
       studentId: Number(row.studentId ?? row.student_id ?? row.student_Id ?? row.StudentId ?? 0),
@@ -231,7 +231,7 @@ export const studentApi = {
   },
 
   async createPayment(payload: PaymentRequest): Promise<unknown> {
-    const { data } = await http.post(`${paymentBase}/create`, payload);
+    const { data } = await http.post(`${paymentBase}/create-student-payment`, payload);
     return data;
   },
 
@@ -245,28 +245,28 @@ export const studentApi = {
 
   async getPaymentById(paymentId: number): Promise<PaymentRow> {
     if (!Number.isInteger(paymentId) || paymentId <= 0) throw new Error('paymentId must be a positive integer.');
-    const { data } = await http.get(`${paymentBase}/get-by-id/${paymentId}`);
+    const { data } = await http.get(`${paymentBase}/get-student-payment-by-paymentId/${paymentId}`);
     return (data?.data ?? data?.result ?? data) as PaymentRow;
   },
 
   async updatePayment(paymentId: number, payload: PaymentRequest): Promise<unknown> {
     if (!Number.isInteger(paymentId) || paymentId <= 0) throw new Error('paymentId must be a positive integer.');
-    const { data } = await http.put(`${paymentBase}/update/${paymentId}`, payload);
+    const { data } = await http.put(`${paymentBase}/update-student-payment/${paymentId}`, payload);
     return data;
   },
 
   async removePayment(paymentId: number): Promise<void> {
     if (!Number.isInteger(paymentId) || paymentId <= 0) throw new Error('paymentId must be a positive integer.');
-    await http.delete(`${paymentBase}/delete/${paymentId}`);
+    await http.delete(`${paymentBase}/delete-student-payment/${paymentId}`);
   },
 
   async restorePayment(paymentId: number): Promise<void> {
     if (!Number.isInteger(paymentId) || paymentId <= 0) throw new Error('paymentId must be a positive integer.');
-    await http.put(`${paymentBase}/restore/${paymentId}`, {});
+    await http.put(`${paymentBase}/restore-student-payment/${paymentId}`, {});
   },
 
   async getPayments(): Promise<PaymentRow[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.studentPayment}/get-all`);
+    const { data } = await http.get(`${API_ENDPOINTS.studentPayment}/get-all-student-payments`);
     return extractRows(data).map((row) => ({
       ...row,
       paymentId: Number(row.paymentId ?? row.payment_id ?? row.payment_Id ?? row.PaymentId ?? 0),
