@@ -528,6 +528,7 @@ export default function BatchManagement() {
     setSaving(true); setError('');
     try {
       await batchStudentApi.remove(student.batchStudentId);
+      setSuccess('Student removed from the batch successfully.');
       setRoster((previous) => previous.filter((item) => item.batchStudentId !== student.batchStudentId));
       setScheduleCounts((previous) => ({ ...previous, students: Math.max(0, (previous.students ?? 1) - 1) }));
       if (loadingCounts) {
@@ -765,6 +766,7 @@ export default function BatchManagement() {
     event.preventDefault(); setSaving(true); setError('');
     try {
       await batchScheduleApi.update(editingScheduleId, scheduleEdit);
+      setSuccess('Schedule updated successfully.');
       if (scheduleBatch) {
         void batchStudentApi.getByBatch(scheduleBatch.batchId)
           .then((students) => sendUniqueAutomaticEmails(
@@ -784,14 +786,14 @@ export default function BatchManagement() {
     const id = Number(read(row, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0);
     if (!id || !window.confirm('Delete this schedule entry?')) return;
     setSaving(true); setError('');
-    try { await batchScheduleApi.remove(id); if (scheduleBatch) await viewSchedule(scheduleBatch); }
+    try { await batchScheduleApi.remove(id); setSuccess('Schedule deleted successfully.'); if (scheduleBatch) await viewSchedule(scheduleBatch); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to delete schedule.')); }
     finally { setSaving(false); }
   }
   async function restoreSchedule(row: Row) {
     const id = Number(read(row, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0);
     setSaving(true); setError('');
-    try { await batchScheduleApi.restore(id); if (scheduleBatch) await viewSchedule(scheduleBatch); }
+    try { await batchScheduleApi.restore(id); setSuccess('Schedule restored successfully.'); if (scheduleBatch) await viewSchedule(scheduleBatch); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to restore schedule.')); }
     finally { setSaving(false); }
   }
@@ -807,6 +809,7 @@ export default function BatchManagement() {
         ...row,
         attendance_date: batchDatePayload(sessionEditDate),
       });
+      setSuccess('Attendance session updated successfully.');
       setEditingSessionId(0);
       if (scheduleBatch) await viewSchedule(scheduleBatch);
     } catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to update attendance session.')); }
@@ -816,14 +819,14 @@ export default function BatchManagement() {
     const id = Number(read(row, 'schedule_attendance_id', 'scheduleAttendanceId', 'id') ?? 0);
     if (!id || !window.confirm('Delete this attendance session?')) return;
     setSaving(true); setError('');
-    try { await batchScheduleAttendanceApi.remove(id); if (scheduleBatch) await viewSchedule(scheduleBatch); }
+    try { await batchScheduleAttendanceApi.remove(id); setSuccess('Attendance session deleted successfully.'); if (scheduleBatch) await viewSchedule(scheduleBatch); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to delete attendance session.')); }
     finally { setSaving(false); }
   }
   async function restoreSession(row: Row) {
     const id = Number(read(row, 'schedule_attendance_id', 'scheduleAttendanceId', 'id') ?? 0);
     setSaving(true); setError('');
-    try { await batchScheduleAttendanceApi.restore(id); if (scheduleBatch) await viewSchedule(scheduleBatch); }
+    try { await batchScheduleAttendanceApi.restore(id); setSuccess('Attendance session restored successfully.'); if (scheduleBatch) await viewSchedule(scheduleBatch); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to restore attendance session.')); }
     finally { setSaving(false); }
   }
@@ -834,6 +837,7 @@ export default function BatchManagement() {
     setSaving(true); setError('');
     try {
       await scheduleAttendanceApi.update(id, { ...row, is_present: present ? 0 : 1 });
+      setSuccess('Student attendance updated successfully.');
       if (scheduleBatch) await viewSchedule(scheduleBatch);
     } catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to update student attendance.')); }
     finally { setSaving(false); }
@@ -842,14 +846,14 @@ export default function BatchManagement() {
     const id = Number(read(row, 'attendance_id', 'attendanceId', 'id') ?? 0);
     if (!id || !window.confirm('Delete this student attendance record?')) return;
     setSaving(true); setError('');
-    try { await scheduleAttendanceApi.remove(id); if (scheduleBatch) await viewSchedule(scheduleBatch); }
+    try { await scheduleAttendanceApi.remove(id); setSuccess('Student attendance deleted successfully.'); if (scheduleBatch) await viewSchedule(scheduleBatch); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to delete student attendance.')); }
     finally { setSaving(false); }
   }
   async function restoreStudentAttendance(row: Row) {
     const id = Number(read(row, 'attendance_id', 'attendanceId', 'id') ?? 0);
     setSaving(true); setError('');
-    try { await scheduleAttendanceApi.restore(id); if (scheduleBatch) await viewSchedule(scheduleBatch); }
+    try { await scheduleAttendanceApi.restore(id); setSuccess('Student attendance restored successfully.'); if (scheduleBatch) await viewSchedule(scheduleBatch); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to restore student attendance.')); }
     finally { setSaving(false); }
   }

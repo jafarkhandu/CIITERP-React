@@ -7,6 +7,7 @@
 //  - 401 from server -> refresh once (shared between parallel requests) and retry
 //  - refresh fails / nothing to refresh with -> clear session and go to /login
 import axios, { AxiosError, CanceledError, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import { mutationFailureStatus } from '@/core/http/errors';
 import { API_ENDPOINTS } from '@/core/config/api-endpoints';
 import { tokenService } from '@/core/services/tokenService';
 import { authService } from '@/core/auth/authService';
@@ -212,6 +213,14 @@ http.interceptors.response.use(
     if (_session) requireCurrentSession(_session);
     if (response.config.method?.toLowerCase() !== 'get') {
       getCache.clear();
+      // Only form mutations: preserve login, token refresh and read behavior.
+      const method = response.config.method?.toLowerCase() ?? '';
+      const url = response.config.url ?? '';
+      if (['post', 'put', 'patch', 'delete'].includes(method) &&
+          /\/api\/(?:Lead|LeadFollowup|LeadSource|Enquiry|EnquiryFollowup|Qualification|Training\w+|StudentRegistration|Registration|StudentDetails|StudentPayment|StudentQualification|Batch\w*|ScheduleAttendance|Attendance|UserRole|Role|roles|role-menu|menu|Branch|UserProfile|User)\/|\/api\/Auth\/register-employee$|\/api\/account\/change-password$/i.test(url) &&
+          mutationFailureStatus(response.data) !== undefined) {
+        throw new AxiosError('The save was rejected.', undefined, response.config, undefined, response);
+      }
     }
     return response;
   },

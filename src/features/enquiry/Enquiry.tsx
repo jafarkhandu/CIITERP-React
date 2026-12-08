@@ -1,3 +1,4 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
@@ -101,14 +102,14 @@ export default function Enquiry() {
   async function removeEnquiry(item: EnquiryRecord) {
     if (!window.confirm(`Delete enquiry for ${item.candidateName}?`)) return;
     setSavingId(item.enquiryId); setError('');
-    try { await enquiryApi.remove(item.enquiryId); await load(); }
+    try { await enquiryApi.remove(item.enquiryId); showSuccess('Enquiry deleted successfully.'); await load(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to delete enquiry.')); }
     finally { setSavingId(0); }
   }
 
   async function restoreEnquiry(item: EnquiryRecord) {
     setSavingId(item.enquiryId); setError('');
-    try { await enquiryApi.restore(item.enquiryId); await load(); }
+    try { await enquiryApi.restore(item.enquiryId); showSuccess('Enquiry restored successfully.'); await load(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to restore enquiry.')); }
     finally { setSavingId(0); }
   }

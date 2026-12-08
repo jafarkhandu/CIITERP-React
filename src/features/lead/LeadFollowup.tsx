@@ -1,3 +1,4 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { calendarInput, localDateTimeInput, withSavedOption } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
@@ -104,14 +105,14 @@ function LeadFollowupPage({ leadId }: { leadId: number }) {
     const id = Number(item.leadFollowupId ?? 0);
     if (!id || !window.confirm('Delete this lead follow-up?')) return;
     setSaving(true); setError('');
-    try { await leadApi.removeFollowup(id); history.refresh(); }
+    try { await leadApi.removeFollowup(id); showSuccess('Lead follow-up deleted successfully.'); history.refresh(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to delete follow-up.')); }
     finally { setSaving(false); }
   }
   async function restoreFollowup(item: LeadFollowupRecord) {
     const id = Number(item.leadFollowupId ?? 0);
     setSaving(true); setError('');
-    try { await leadApi.restoreFollowup(id); history.refresh(); }
+    try { await leadApi.restoreFollowup(id); showSuccess('Lead follow-up restored successfully.'); history.refresh(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to restore follow-up.')); }
     finally { setSaving(false); }
   }
@@ -134,6 +135,7 @@ function LeadFollowupPage({ leadId }: { leadId: number }) {
     try {
       if (editingFollowupId) await leadApi.updateFollowup(editingFollowupId, payload);
       else await leadApi.createFollowup(payload);
+      showSuccess(editingFollowupId ? 'Lead follow-up updated successfully.' : 'Lead follow-up created successfully.');
       setDescription(''); setStatus(''); setEditingFollowupId(0);
       setFollowupDate(toLocalDateTime()); setFollowupBy(userSession.employeeName || userSession.username || ''); setNextFollowupDate(toLocalDate());
       history.refresh();

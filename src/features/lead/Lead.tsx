@@ -1,3 +1,4 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { calendarInput, withSavedOption } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
@@ -205,13 +206,13 @@ export default function Lead() {
   async function removeLead(lead: LeadRecord) {
     if (!window.confirm(`Delete lead for ${lead.candidateName}?`)) return;
     setSaving(true); setError('');
-    try { await leadApi.remove(lead.leadId); await loadData(); }
+    try { await leadApi.remove(lead.leadId); showSuccess('Lead deleted successfully.'); await loadData(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to delete lead.')); }
     finally { setSaving(false); }
   }
   async function restoreLead(lead: LeadRecord) {
     setSaving(true); setError('');
-    try { await leadApi.restore(lead.leadId); await loadData(); }
+    try { await leadApi.restore(lead.leadId); showSuccess('Lead restored successfully.'); await loadData(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to restore lead.')); }
     finally { setSaving(false); }
   }
@@ -234,8 +235,10 @@ export default function Lead() {
       };
       if (editingLeadId) {
         await leadApi.update(editingLeadId, { leadId: editingLeadId, ...payload } as LeadRecord);
+        showSuccess('Lead updated successfully.');
       } else {
         await leadApi.create(payload);
+        showSuccess('Lead created successfully.');
         sendAutomaticEmail(
           payload.emailAddress,
           'Your enquiry with CIIT has been received',

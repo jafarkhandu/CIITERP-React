@@ -1,3 +1,4 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -39,7 +40,6 @@ export default function ChangePassword() {
   const [showConfirm, setShowConfirm] = useState(false);
 
   const [errormessage, setErrormessage] = useAutoDismissMessage();
-  const [successmessage, setSuccessmessage] = useAutoDismissMessage();
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -55,7 +55,6 @@ export default function ChangePassword() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setErrormessage('');
-    setSuccessmessage('');
 
     if (!currentPassword || !newPassword || !confirmPassword) {
       setTouched({ current: true, confirm: true });
@@ -76,7 +75,7 @@ export default function ChangePassword() {
         'Your CIIT ERP account password was changed successfully. If you did not make this change, contact your administrator immediately.\n\nCIIT Training Institute',
       );
       setSubmitting(false);
-      setSuccessmessage('Password changed successfully.');
+      showSuccess('Password changed successfully.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -176,7 +175,6 @@ export default function ChangePassword() {
             </div>
 
             {errormessage && <div className="alert alert-danger">{errormessage}</div>}
-            {successmessage && <div className="alert alert-success">{successmessage}</div>}
 
             <button type="submit" className="update-button" disabled={submitting}>
               {submitting ? <span>Updating...</span> : <span>Update Password</span>}

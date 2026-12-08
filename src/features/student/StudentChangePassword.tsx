@@ -36,10 +36,10 @@ export default function StudentChangePassword() {
     pending.current = true;
     setSaving(true);
     try {
-      const message = await studentPasswordApi.changePassword({ currentPassword, newPassword, confirmPassword });
+      await studentPasswordApi.changePassword({ currentPassword, newPassword, confirmPassword });
       clearFields();
       setEditing(false);
-      setSuccess(message || 'Password changed successfully.');
+      setSuccess('Password changed successfully.');
     } catch (cause) {
       setError(apiErrorMessage(cause, 'Unable to change your password. Please try again.'));
     } finally {

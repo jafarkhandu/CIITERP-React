@@ -1,6 +1,7 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { calendarInput, withSavedOption } from '@/core/validation/editValues';
 import { dateOfBirthError, localToday, MIN_BIRTH_DATE } from '@/core/validation/dateOfBirth';
-import { apiErrorMessage } from '@/core/http/errors';
+import { apiErrorMessage, rawApiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -242,11 +243,12 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
           `Hello ${form.candidateName},\n\nYour enquiry has been recorded successfully. Our team will contact you about your training interests.\n\nCIIT Training Institute`,
         );
       }
+      showSuccess(editMode ? 'Enquiry updated successfully.' : 'Enquiry created successfully.');
       navigate('/main/enquiry');
     } catch (requestError: any) {
       const message = apiErrorMessage(requestError, editMode ? 'Unable to update enquiry.' : 'Unable to create enquiry.');
-      setError(!linkedLeadId && /invalid\s+lead\s*id|lead\s*id.*(?:required|invalid)/i.test(message)
-        ? 'The server rejected an enquiry without a linked lead. Direct enquiries require backend support for a null Lead ID. If this candidate has an existing lead, select it below.'
+      setError(!linkedLeadId && /invalid\s+lead\s*id|lead\s*id.*(?:required|invalid)/i.test(rawApiErrorMessage(requestError))
+        ? 'This enquiry cannot currently be saved without a linked lead. If the candidate has an existing lead, select it below. Otherwise, contact your administrator.'
         : message);
     } finally {
       setSaving(false);

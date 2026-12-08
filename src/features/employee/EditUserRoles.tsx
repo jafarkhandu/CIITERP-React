@@ -1,3 +1,4 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { useEffect, useMemo, useState } from 'react';
@@ -18,7 +19,6 @@ export default function EditUserRoles() {
   const [rolesVerified, setRolesVerified] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useAutoDismissMessage();
-  const [success, setSuccess] = useAutoDismissMessage();
 
   useEffect(() => {
     let cancelled = false;
@@ -75,7 +75,7 @@ export default function EditUserRoles() {
 
   async function save() {
     if (saving || !rolesVerified || !hasChanges) return;
-    setSaving(true); setError(''); setSuccess('');
+    setSaving(true); setError('');
     try {
       const additions = selected.filter((id) => !original.includes(id));
       const removals = original.filter((id) => !selected.includes(id));
@@ -84,7 +84,7 @@ export default function EditUserRoles() {
         ...removals.map((roleId) => directoryApi.removeRole(userId, roleId)),
       ]);
       setOriginal([...selected]);
-      setSuccess('Roles updated successfully.');
+      showSuccess('Roles updated successfully.');
       window.setTimeout(() => navigate('/main/user'), 700);
     } catch (requestError: any) {
       setError(apiErrorMessage(requestError, 'Role update failed. Some changes may have saved; reload roles before retrying.'));
@@ -101,7 +101,6 @@ export default function EditUserRoles() {
     {loading ? <div className="employee-table-card employee-empty">Loading roles...</div> : (
       <div className="employee-table-card employee-roles-card">
         {error && <div className="employee-alert error" role="alert">{error}</div>}
-        {success && <div className="employee-alert success" role="status">{success}</div>}
         <div className="employee-roles-heading">
           <h2>Assign User Roles</h2>
           <input aria-label="Filter roles" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter roles by name" />

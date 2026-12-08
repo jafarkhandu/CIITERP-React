@@ -1,3 +1,4 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { withSavedOption } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
@@ -363,6 +364,7 @@ export default function StudentPayments() {
     setSaving(true);
     try {
       await studentApi.updatePayment(editingPaymentId, payload);
+      showSuccess('Payment updated successfully.');
       setModal(null);
       setEditingPaymentId(0);
       await loadPayments();
@@ -386,6 +388,7 @@ export default function StudentPayments() {
     setError('');
     try {
       await studentApi.removePayment(paymentToDelete.paymentId);
+      showSuccess('Payment deleted successfully.');
       setPaymentToDelete(null);
       setModal('receipts');
       await loadPayments();
@@ -408,6 +411,7 @@ export default function StudentPayments() {
     setSaving(true);
     try {
       await studentApi.createPayment(payload);
+      showSuccess('Payment created successfully.');
       setModal(null);
       await loadPayments();
     }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { registerNavigate } from '@/core/navigation';
+import ActionSuccess from '@/components/ActionSuccess';
 import AppRoutes from '@/routes/AppRoutes';
 
 export default function App() {
@@ -11,5 +12,5 @@ export default function App() {
     registerNavigate((to) => navigate(to, { replace: true }));
   }, [navigate]);
 
-  return <AppRoutes />;
+  return <><AppRoutes /><ActionSuccess /></>;
 }

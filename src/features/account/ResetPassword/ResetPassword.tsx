@@ -3,7 +3,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { accountApi } from '@/api/accountApi';
 import { studentPasswordApi } from '@/api/studentPasswordApi';
 import { apiErrorMessage } from '@/core/http/errors';
-import { backendErrorMessage } from '@/core/http/errors';
+import { friendlyBackendError } from '@/core/http/errors';
 import { studentPasswordValidation } from '@/features/student/studentPasswordValidation';
 import '@/features/account/ForgotPassword/ForgotPassword.css';
 import './ResetPassword.css';
@@ -58,7 +58,7 @@ export default function ResetPassword({ student = false }: { student?: boolean }
         if (response && (Number(response.statusCode ?? response.StatusCode) >= 400 ||
           response.success === false || response.isSuccess === false ||
           response.Success === false || response.IsSuccess === false)) {
-          setError(backendErrorMessage(response) || 'Unable to reset password.');
+          setError(friendlyBackendError(response, 'Unable to reset password. Please request a new link and try again.'));
           return;
         }
       }

@@ -1,3 +1,4 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { calendarInput, localDateTimeInput, withSavedOption } from '@/core/validation/editValues';
 import { localToday } from '@/core/validation/dateOfBirth';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
@@ -148,6 +149,7 @@ function EnquiryFollowupPage({ enquiryId }: { enquiryId: number }) {
     try {
       if (editingId) await enquiryFollowupApi.update(editingId, payload);
       else await enquiryFollowupApi.create(payload);
+      showSuccess(editingId ? 'Enquiry follow-up updated successfully.' : 'Enquiry follow-up created successfully.');
       resetForm();
       history.refresh();
     } catch (requestError: any) {
@@ -161,14 +163,14 @@ function EnquiryFollowupPage({ enquiryId }: { enquiryId: number }) {
     const id = idOf(item);
     if (!id || !window.confirm(`Delete follow-up for ${String(item.candidateName ?? enquiry?.candidateName ?? 'candidate')}?`)) return;
     setSaving(true); setError('');
-    try { await enquiryFollowupApi.remove(id); history.refresh(); }
+    try { await enquiryFollowupApi.remove(id); showSuccess('Enquiry follow-up deleted successfully.'); history.refresh(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to delete follow-up.')); }
     finally { setSaving(false); }
   }
   async function restore(item: Record<string, unknown>) {
     const id = idOf(item);
     setSaving(true); setError('');
-    try { await enquiryFollowupApi.restore(id); history.refresh(); }
+    try { await enquiryFollowupApi.restore(id); showSuccess('Enquiry follow-up restored successfully.'); history.refresh(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to restore follow-up.')); }
     finally { setSaving(false); }
   }

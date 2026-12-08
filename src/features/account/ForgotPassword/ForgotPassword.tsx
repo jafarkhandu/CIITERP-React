@@ -46,17 +46,19 @@ export default function ForgotPassword({ student = false }: { student?: boolean 
     pending.current = true;
     setSaving(true);
     try {
-      const message = student
-        ? await studentPasswordApi.forgotPassword({ emailAddress: email })
-        : await accountApi.forgotPassword({ emailAddress: email }).then(body => {
+      if (student) {
+        await studentPasswordApi.forgotPassword({ emailAddress: email });
+      } else {
+        await accountApi.forgotPassword({ emailAddress: email }).then(body => {
           if (body && (Number(body.statusCode ?? body.StatusCode) >= 400 || body.success === false ||
             body.isSuccess === false || body.Success === false || body.IsSuccess === false)) {
             throw new Error('Password reset request rejected.');
           }
           return '';
         });
+      }
       setSentEmail(email);
-      setSuccess(message || 'Password reset requested. Check your registered email.');
+      setSuccess('If your email is registered, you will receive a password reset link. Please check your inbox.');
     } catch (cause) {
       setError(forgotPasswordError(cause));
     } finally {

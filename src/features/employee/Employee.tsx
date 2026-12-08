@@ -152,8 +152,10 @@ export default function Employee() {
       emailAddress: form.emailAddress.trim(),
       mobileNumber: form.mobileNumber.trim(),
     };
+    let employeeCreated = false;
     try {
       const response = await employeeApi.register(request);
+      employeeCreated = true;
       sendAutomaticEmail(
         request.emailAddress,
         'Your CIIT employee account has been created',
@@ -183,7 +185,9 @@ export default function Employee() {
       setSuccess('Employee account created successfully.');
       await loadData();
     } catch (requestError: any) {
-      setFormError(apiErrorMessage(requestError, 'Unable to create the employee account.'));
+      setFormError(employeeCreated
+        ? 'Employee account created, but the selected role could not be assigned. Refresh employees and manage roles instead of creating the account again.'
+        : apiErrorMessage(requestError, 'Unable to create the employee account.'));
     } finally {
       setSaving(false);
     }

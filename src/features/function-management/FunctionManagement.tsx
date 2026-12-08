@@ -1,3 +1,4 @@
+import { showSuccess } from '@/core/notifications/actionSuccess';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import RowActionsMenu from '@/components/RowActionsMenu';
 import { useMemo, useState } from 'react';
@@ -108,6 +109,7 @@ export default function FunctionManagement() {
       if (action === 'disable') permissionService.disableAll();
       else if (action === 'reset') permissionService.resetDefaults();
       else permissionService.enableAll();
+      showSuccess('Function availability updated in this browser.');
     } catch {
       setStorageError('Could not save function availability. Check browser storage.');
     }
@@ -143,6 +145,7 @@ export default function FunctionManagement() {
     }
     permissionService.setFunctionEnabled(custom.id, true);
     setShowForm(false); setName(''); setId(''); setModule(''); setDescription(''); setFormError('');
+    showSuccess('Function saved in this browser successfully.');
   }
 
   return <section className="fm-page">
@@ -163,7 +166,7 @@ export default function FunctionManagement() {
       {filtered.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.id}</small><p>{row.description}</p></td><td>{row.module}</td><td><span className={`fm-status ${permissionService.isFunctionEnabled(row.id) ? 'enabled' : 'disabled'}`}>{permissionService.isFunctionEnabled(row.id) ? 'Enabled' : 'Disabled'}</span></td>
         <td><RowActionsMenu label={`Actions for ${row.name}`} actions={[
           { label: permissionService.isFunctionEnabled(row.id) ? 'Disable function' : 'Enable function', onSelect: () => permissionService.setFunctionEnabled(row.id, !permissionService.isFunctionEnabled(row.id)) },
-          ...(row.custom ? [{ label: 'Remove function', danger: true, onSelect: () => { persistCustomRows(customRows.filter((item) => item.id !== row.id)); } }] : []),
+          ...(row.custom ? [{ label: 'Remove function', danger: true, onSelect: () => { if (persistCustomRows(customRows.filter((item) => item.id !== row.id))) showSuccess('Function removed from this browser successfully.'); } }] : []),
         ]} /></td></tr>)}
       {filtered.length === 0 && <tr><td colSpan={4} className="fm-empty">No functions match your filters.</td></tr>}
     </tbody></table></div></div>
