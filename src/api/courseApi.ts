@@ -18,12 +18,12 @@ function extractArray(value: any, strict = false): any[] {
   if (strict && !Array.isArray(data)) throw new Error('Unexpected course response.');
   return Array.isArray(data) ? data : [];
 }
-const baseUrl = `${API_ENDPOINTS.lead}/TrainingCourse`;
-const CACHE_KEY = 'training-courses-cache';
+const baseUrl = `${API_ENDPOINTS.developerTraining}/TrainingCourse`;
+const CACHE_KEY = 'developer-training-courses-cache';
 
 export const courseApi = {
   async getAll(strict = false): Promise<TrainingCourseRecord[]> {
-    const response = await http.get(baseUrl);
+    const response = await http.get(`${baseUrl}/get-all`);
     const records = extractArray(response.data, strict).map((course: any) => ({
       ...course,
       courseId: Number(course?.courseId ?? course?.course_Id ?? course?.id ?? 0),
@@ -50,21 +50,21 @@ export const courseApi = {
     } catch { return []; }
   },
   async getById(id: number): Promise<TrainingCourseRecord> {
-    const response = await http.get(`${baseUrl}/${id}`);
+    const response = await http.get(`${baseUrl}/get-by-id/${id}`);
     return response.data?.data ?? response.data?.result ?? response.data;
   },
   async create(course: Omit<TrainingCourseRecord, 'courseId'>): Promise<any> {
-    const response = await http.post(`${baseUrl}/Create`, course);
+    const response = await http.post(`${baseUrl}/create`, course);
     localStorage.removeItem(CACHE_KEY);
     return response.data;
   },
   async update(id: number, course: TrainingCourseRecord): Promise<any> {
-    const response = await http.put(`${baseUrl}/Update/${id}`, course);
+    const response = await http.put(`${baseUrl}/update/${id}`, course);
     localStorage.removeItem(CACHE_KEY);
     return response.data;
   },
   async remove(id: number): Promise<void> {
-    await http.delete(`${baseUrl}/Delete/${id}`);
+    await http.delete(`${baseUrl}/delete/${id}`);
     localStorage.removeItem(CACHE_KEY);
   },
   async restore(id: number): Promise<void> {
