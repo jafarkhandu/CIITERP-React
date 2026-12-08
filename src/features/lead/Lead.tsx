@@ -341,7 +341,15 @@ export default function Lead() {
           <label>Email Address *<input type="email" required value={form.emailAddress} onChange={(event) => setForm({ ...form, emailAddress: event.target.value })} /></label>
           <label>Mobile Number *<input required inputMode="numeric" maxLength={10} value={form.mobileNumber} onChange={(event) => setForm({ ...form, mobileNumber: event.target.value.replace(/\D/g, '').slice(0, 10) })} /></label>
           <label>Training Type *<select required value={form.trainingType} onChange={(event) => setForm({ ...form, trainingType: event.target.value })}><option value="">Select Training Type</option>{withSavedOption(['Online', 'Offline'], form.trainingType).map(option => <option key={option}>{option}</option>)}</select></label>
-          <label>Lead Date<input type="date" value={form.leadDate} disabled /></label>
+          <label>Lead Date
+            <input
+              type="date"
+              value={form.leadDate}
+              required={!editingLeadId}
+              disabled={saving || Boolean(editingLeadId)}
+              onChange={(event) => setForm((previous) => ({ ...previous, leadDate: event.target.value }))}
+            />
+          </label>
           <label>Status *<select required value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="">Select Status</option>{withSavedOption(STATUS_OPTIONS, form.status).map((item) => <option key={item}>{item}</option>)}</select></label>
           <label>Lead Source *<select required disabled={loadingSources || Boolean(sourceError)} value={form.sourceId} onChange={(event) => setForm({ ...form, sourceId: Number(event.target.value) })}><option value={0}>{loadingSources ? 'Loading lead sources…' : 'Select Lead Source'}</option>{editingLeadId > 0 && form.sourceId > 0 && !sources.some(item => Number(item.sourceId) === form.sourceId) && <option value={form.sourceId}>{form.sourceName || 'Saved source #' + form.sourceId} (unavailable)</option>}{sources.map((source) => <option value={source.sourceId} key={source.sourceId}>{source.sourceName}</option>)}</select></label>
           <label className="lead-full-field">Description<textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
