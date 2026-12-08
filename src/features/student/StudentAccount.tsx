@@ -106,7 +106,7 @@ function coursePaymentIds(row: StudentRecord): number[] {
 export default function StudentAccount() {
   const session = useSession();
   const [identity] = useState(() => readTokenIdentity(tokenService.getAccessToken() ?? ''));
-  // StudentLogin returns studentId in its response body, not necessarily in JWT claims.
+  // The shared Auth login may provide studentId in its JWT or response body.
   const studentId = identity.studentId ?? session.currentUser?.studentId ?? null;
   const [studentRecord, setStudentRecord] = useState<StudentRecord | null>(null);
   const [studentDetails, setStudentDetails] = useState<StudentRecord | null>(null);

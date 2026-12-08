@@ -103,7 +103,6 @@ const rawHttp = axios.create();
 const PUBLIC_URLS = [
   '/api/Auth/login',
   '/api/Auth/refresh',
-  '/api/StudentLogin/login',
   '/api/StudentLogin/forgot-password',
   '/api/StudentLogin/reset-password',
   '/api/account/forgot-password',
@@ -238,7 +237,7 @@ http.interceptors.response.use(
         config.method?.toLowerCase() === 'post' && !tokenService.isAccessTokenExpired()) {
       throw error;
     }
-    // BatchManagement is a separate API and may reject the StudentLogin JWT
+    // BatchManagement is a separate API and may reject the student JWT
     // even while the student service accepts it. Keep this optional lookup
     // failure local; never retry it with staff credentials or grant access.
     if (config.url === `${API_ENDPOINTS.batchManagement}/BatchStudent/my-batches` &&

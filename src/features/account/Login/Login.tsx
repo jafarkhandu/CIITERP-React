@@ -5,7 +5,7 @@ import { authApi } from '@/api/authApi';
 import { resolveCurrentUser } from '@/api/userApi';
 import { authService } from '@/core/auth/authService';
 import { userSession } from '@/core/auth/session';
-import { hasStudentRole, isStaffRole, isStudentOnlyAccount, readTokenIdentity } from '@/core/auth/tokenIdentity';
+import { isStaffRole, isStudentOnlyAccount, readTokenIdentity, resolveLoginStudentId } from '@/core/auth/tokenIdentity';
 import { apiErrorMessage, httpStatus } from '@/core/http/errors';
 import { preloadStaffHome, preloadStudentHome } from '@/routes/homeLoaders';
 import type { LoginResponse } from '@/types/user';
@@ -59,37 +59,6 @@ export default function Login() {
     setErrormessage('');
   }
 
-  async function signInStudent(loginUsername: string, loginPassword: string) {
-    const request = authApi.studentLogin({ studentCode: loginUsername, password: loginPassword });
-    preloadStudentHome();
-    const studentLogin = await request;
-    const studentId = Number(studentLogin.data?.studentId);
-    const studentToken = studentLogin.data?.token;
-
-    if (!Number.isSafeInteger(studentId) || studentId <= 0 || typeof studentToken !== 'string' || !studentToken.trim()) {
-      throw new Error('Student login response did not include a valid student ID and token.');
-    }
-
-    const identity = readTokenIdentity(studentToken);
-    if (identity.roles.some(isStaffRole) && !hasStudentRole(identity.roles)) {
-      throw new LoginModeMismatchError('Please select Employee login for this account.');
-    }
-
-    userSession.clear();
-    authService.saveLoginData(studentToken, '');
-    localStorage.setItem('username', loginUsername);
-    localStorage.setItem(LOGIN_MODE_KEY, 'student');
-    userSession.setUser({
-      studentId,
-      userName: identity.username || loginUsername,
-      employeeName: identity.displayName || loginUsername,
-      emailAddress: identity.email,
-      roleName: 'Student',
-      roles: ['Student'],
-    });
-    navigate(studentLoginPath, { replace: true });
-  }
-
   async function loadUserAndNavigate(loginUsername: string, response: LoginResponse) {
     if (typeof response?.token !== 'string' || !response.token.trim()) {
       throw new Error('Login response did not include a valid token.');
@@ -112,6 +81,31 @@ export default function Login() {
       ...(Array.isArray(responseUser.roles) ? responseUser.roles : []),
     ].filter((role): role is string => typeof role === 'string');
     const roles = [...identity.roles, ...responseRoles];
+
+    if (studentMode) {
+      if (roles.some(isStaffRole)) {
+        throw new LoginModeMismatchError('Please select Employee login for this account.');
+      }
+      if (!isStudentOnlyAccount(roles)) {
+        throw new LoginModeMismatchError('Your student account could not be verified. Please contact your administrator.');
+      }
+
+      const studentId = resolveLoginStudentId(identity, loginData, responseUser);
+      userSession.clear();
+      authService.saveLoginData(response.token, typeof response.refreshToken === 'string' ? response.refreshToken : '');
+      localStorage.setItem('username', loginUsername);
+      localStorage.setItem(LOGIN_MODE_KEY, 'student');
+      userSession.setUser({
+        studentId: studentId ?? undefined,
+        userName: userField('userName') || identity.username || loginUsername,
+        employeeName: userField('studentName') || identity.displayName || loginUsername,
+        emailAddress: userField('emailAddress') || identity.email,
+        roleName: 'Student',
+        roles: ['Student'],
+      });
+      navigate(studentLoginPath, { replace: true });
+      return;
+    }
 
     if (isStudentOnlyAccount(roles)) {
       throw new LoginModeMismatchError('Please select Student login for this account.');
@@ -192,19 +186,11 @@ export default function Login() {
 
     setIsLoading(true);
 
-    if (studentMode) {
-      try {
-        await signInStudent(username, password);
-      } catch (error) {
-        showLoginError(error);
-      }
-      return;
-    }
-
-    let response;
+    let response: LoginResponse;
     try {
       const request = authApi.login({ username, password });
-      preloadStaffHome(postLoginPath);
+      if (studentMode) preloadStudentHome();
+      else preloadStaffHome(postLoginPath);
       response = await request;
     } catch (error) {
       showLoginError(error);
