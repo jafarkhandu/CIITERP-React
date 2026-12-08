@@ -22,7 +22,6 @@ export default function ResetPassword({ student = false }: { student?: boolean }
   const [saving, setSaving] = useState(false);
   const [completed, setCompleted] = useState(false);
   const pending = useRef(false);
-  const tokenMode = student || Boolean(linkToken);
   const forgotPath = student ? '/student-forgot-password' : '/forgot-password';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -34,7 +33,7 @@ export default function ResetPassword({ student = false }: { student?: boolean }
       return;
     }
     if (!credential.trim()) {
-      setError(tokenMode ? 'Request a new reset link or enter the token from your email.' : 'Enter the OTP from your email.');
+      setError('Request a new reset link or enter the token from your email.');
       return;
     }
     const validation = studentPasswordValidation(newPassword, confirmPassword);
@@ -52,8 +51,8 @@ export default function ResetPassword({ student = false }: { student?: boolean }
         });
       } else {
         const response = await accountApi.resetPassword({
-          email: email.trim(),
-          ...(tokenMode ? { token: credential.trim() } : { otp: credential.trim() }),
+          emailAddress: email.trim(),
+          token: credential.trim(),
           newPassword, confirmPassword,
         });
         if (response && (Number(response.statusCode ?? response.StatusCode) >= 400 ||
@@ -93,9 +92,9 @@ export default function ResetPassword({ student = false }: { student?: boolean }
               </div>
               {!linkToken && (
                 <div className="form-group">
-                  <label htmlFor="reset-credential">{tokenMode ? 'Reset Token' : 'Email OTP'}</label>
-                  <input id="reset-credential" type={tokenMode ? 'password' : 'text'}
-                    autoComplete={tokenMode ? 'off' : 'one-time-code'} value={credential}
+                  <label htmlFor="reset-credential">Reset Token</label>
+                  <input id="reset-credential" type="password"
+                    autoComplete="off" value={credential}
                     onChange={event => setCredential(event.target.value)} disabled={saving} required />
                 </div>
               )}

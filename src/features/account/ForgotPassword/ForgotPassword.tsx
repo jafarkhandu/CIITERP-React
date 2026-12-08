@@ -81,7 +81,7 @@ export default function ForgotPassword({ student = false }: { student?: boolean 
           <button type="submit" className="fp-btn" disabled={saving}>{saving ? 'Sending…' : 'Request Reset'}</button>
         </form>
         <Link to={student ? "/student-reset-password" : "/reset-password"} state={{ emailAddress: sentEmail || emailAddress.trim() }} className="fp-back">
-          {student ? 'Already have a reset token?' : 'Already have an email OTP?'}
+          Already have a reset token?
         </Link>
         <Link to="/login" state={student ? loginState : undefined} className="fp-back">← Back to Login</Link>
       </div></div>
