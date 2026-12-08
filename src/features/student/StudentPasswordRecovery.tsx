@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { studentPasswordApi } from '@/api/studentPasswordApi';
-import { apiErrorMessage } from '@/core/http/errors';
+import { apiErrorMessage, httpStatus } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { studentPasswordValidation } from './studentPasswordValidation';
 import '@/features/account/ForgotPassword/ForgotPassword.css';
@@ -10,12 +10,26 @@ import '@/features/account/ResetPassword/ResetPassword.css';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
 const loginState = { from: '/student-portal' };
 
+function forgotPasswordError(cause: unknown): string {
+  const status = httpStatus(cause);
+  // Do not log request bodies, student email addresses, tokens or server response bodies.
+  if (status === 0) return 'Could not reach the password reset service. Check your connection and try again.';
+  if (status === 429) return 'Too many reset requests. Please try again later. (HTTP 429)';
+  if (status !== undefined && status >= 500) {
+    return `The password reset service is currently unavailable. Please try again later. (HTTP ${status})`;
+  }
+  if (status !== undefined && status >= 400) {
+    return apiErrorMessage(cause, `The password reset request was rejected. Please try again or contact your institute. (HTTP ${status})`);
+  }
+  return apiErrorMessage(cause, 'Unable to request a password reset. Please try again.');
+}
+
 export function StudentForgotPassword() {
   const [emailAddress, setEmailAddress] = useState('');
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const [sentEmail, setSentEmail] = useState('');
-  const [error, setError] = useAutoDismissMessage();
+  const [error, setError] = useState('');
   const [success, setSuccess] = useAutoDismissMessage();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -36,7 +50,7 @@ export function StudentForgotPassword() {
       setSentEmail(email);
       setSuccess(message || 'Password reset requested. Check your registered email.');
     } catch (cause) {
-      setError(apiErrorMessage(cause, 'Unable to request a password reset. Please try again.'));
+      setError(forgotPasswordError(cause));
     } finally {
       pending.current = false;
       setSaving(false);
