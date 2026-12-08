@@ -56,9 +56,8 @@ export interface ForgotPasswordRequest {
   emailAddress: string;
 }
 
-export interface ResetPasswordRequest {
+export type ResetPasswordRequest = {
   email: string;
-  otp: string;
   newPassword: string;
   confirmPassword: string;
-}
+} & ({ otp: string; token?: never } | { token: string; otp?: never });
