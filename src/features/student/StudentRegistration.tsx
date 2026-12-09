@@ -59,6 +59,7 @@ export default function StudentRegistration() {
   const [selectedEnquiryId, setSelectedEnquiryId] = useState(0);
   const [search, setSearch] = useState('');
   const [regSearch, setRegSearch] = useState('');
+  const [activeTab, setActiveTab] = useState<'directory' | 'records'>('directory');
   const [expandedStudentKey, setExpandedStudentKey] = useState<string | null>(null);
   const [studentsLoading, setStudentsLoading] = useState(true);
   const [registrationsLoading, setRegistrationsLoading] = useState(true);
@@ -297,8 +298,37 @@ export default function StudentRegistration() {
     <div className="ciit-page-heading mb-3">
       <div><h1 className="h4 mb-0">Student Registration</h1></div><div className="d-flex flex-wrap gap-2"><button className="btn btn-outline-primary" onClick={() => { setError(''); void loadData(); }} disabled={studentsLoading || registrationsLoading || saving}><i className="bi bi-arrow-clockwise me-1" />Refresh</button><button className="btn btn-outline-primary" onClick={() => openForm('existing')}><i className="bi bi-person-plus me-1" />Register Existing Student</button><button className="btn btn-primary" onClick={() => openForm('new')}><i className="bi bi-plus-lg me-1" />Register New Student</button></div></div>
     {(error || recordsError) && !modal && <div className="alert alert-warning" role="status">{error || recordsError}</div>}{success && <div className="alert alert-success">{success}</div>}
-    <nav className="d-flex flex-wrap gap-2 mb-2" aria-label="Registration sections"><a className="btn btn-sm btn-outline-primary" href="#student-directory">Student Directory</a><a className="btn btn-sm btn-outline-primary" href="#course-registration-records">Course Registration Records</a></nav>
-    <div id="student-directory" tabIndex={-1} className="card ciit-data-card mb-3"><div className="card-header"><div><h2 className="h6 mb-1">Student Directory</h2><span className="small text-muted">{studentsLoading ? 'Loading students…' : `${visibleStudents.length} of ${students.length} students`}</span></div><div className="ciit-table-search"><i className="bi bi-search" /><input aria-label="Search student directory" className="form-control" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code, mobile or email..." /></div></div>
+    <div className="ciit-registration-tabs" role="tablist" aria-label="Registration sections">
+      {([
+        { id: 'directory', label: 'Student Directory', panelId: 'student-directory' },
+        { id: 'records', label: 'Course Registration Records', panelId: 'course-registration-records' },
+      ] as const).map((tab) => (
+        <button
+          key={tab.id}
+          id={`registration-tab-${tab.id}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === tab.id}
+          aria-controls={tab.panelId}
+          tabIndex={activeTab === tab.id ? 0 : -1}
+          className={`ciit-registration-tab${activeTab === tab.id ? ' is-active' : ''}`}
+          onClick={() => setActiveTab(tab.id)}
+          onKeyDown={(event) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const target = event.key === 'Home' ? 'directory'
+              : event.key === 'End' ? 'records'
+              : tab.id === 'directory' ? 'records' : 'directory';
+            setActiveTab(target);
+            event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#registration-tab-${target}`)?.focus();
+          }}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+    <div id="student-directory" role="tabpanel" aria-labelledby="registration-tab-directory" tabIndex={0} hidden={activeTab !== 'directory'}>
+      {activeTab === 'directory' && <div className="card ciit-data-card"><div className="card-header"><div><h2 className="h6 mb-1">Student Directory</h2><span className="small text-muted">{studentsLoading ? 'Loading students…' : `${visibleStudents.length} of ${students.length} students`}</span></div><div className="ciit-table-search"><i className="bi bi-search" /><input aria-label="Search student directory" className="form-control" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code, mobile or email..." /></div></div>
       <div className="table-responsive"><table className="table table-hover align-middle ciit-professional-table mb-0"><thead><tr><th>#</th><th>Student</th><th>Code</th><th>Mobile</th><th>Email</th><th>Qualification</th><th>Branch</th><th className="text-end">Actions</th></tr></thead><tbody>
         {studentsLoading ? <tr><td colSpan={8} className="ciit-table-state">Loading students...</td></tr> : studentPage.length ? studentPage.map((s, i) => <tr key={s.studentId}><td>{studentPagination.firstRow + i}</td><td><div className="ciit-student-cell"><div><strong>{s.studentName} {s.lastName}</strong><small>Student ID: {s.studentId}</small></div></div></td><td>{show(s.studentCode)}</td><td>{show(s.mobileNumber)}</td><td>{show(s.emailAddress)}</td><td>{show(s.qualification)}</td><td>{show(s.branchName)}</td><td><RowActionsMenu label={`Actions for ${s.studentName} ${s.lastName ?? ''}`} actions={[
               { label: 'View student', onSelect: () => { setSelectedStudent(s); setModal('details'); } },
@@ -306,29 +336,33 @@ export default function StudentRegistration() {
             ]} /></td></tr>) : <tr><td colSpan={8} className="ciit-table-state">No student records found.</td></tr>}
       </tbody></table></div>
       {!studentsLoading && <TablePagination {...studentPagination} label="students" />}
+      </div>}
     </div>
-    <div id="course-registration-records" tabIndex={-1} className="card ciit-data-card"><div className="card-header"><div><h2 className="h6 mb-1">Course Registration Records</h2><span className="small text-muted">{registrationsLoading ? 'Loading registrations…' : `${visibleRegs.length} records`}</span></div><div className="ciit-table-search"><i className="bi bi-search" /><input aria-label="Search course registrations" className="form-control" value={regSearch} onChange={(e) => setRegSearch(e.target.value)} placeholder="Search student, course or registration..." /></div></div><div className="table-responsive"><table className="table table-hover align-middle ciit-professional-table mb-0"><thead><tr><th>Registration</th><th>Student</th><th>Course</th><th>Registration Code</th><th>Status</th><th className="text-end">Initial Paid</th></tr></thead><tbody>{registrationsLoading ? <tr><td colSpan={6} className="ciit-table-state">Loading registrations...</td></tr> : registrationPage.length ? registrationPage.map((group) => {
+    <div id="course-registration-records" role="tabpanel" aria-labelledby="registration-tab-records" tabIndex={0} hidden={activeTab !== 'records'}>
+      {activeTab === 'records' && <div className="card ciit-data-card"><div className="card-header"><div><h2 className="h6 mb-1">Course Registration Records</h2><span className="small text-muted">{registrationsLoading ? 'Loading registrations…' : `${visibleRegs.length} records`}</span></div><div className="ciit-table-search"><i className="bi bi-search" /><input aria-label="Search course registrations" className="form-control" value={regSearch} onChange={(e) => setRegSearch(e.target.value)} placeholder="Search student, course or registration..." /></div></div><div className="table-responsive"><table className="table table-hover align-middle ciit-professional-table mb-0"><thead><tr><th>Registration</th><th>Student</th><th>Course</th><th>Registration Code</th><th>Status</th><th className="text-end">Initial Paid</th></tr></thead><tbody>{registrationsLoading ? <tr><td colSpan={6} className="ciit-table-state">Loading registrations...</td></tr> : registrationPage.length ? registrationPage.map((group) => {
   const isExpanded = expandedStudentKey === group.key;
   const totalPaid = group.records.reduce((sum, record) => sum + Number(pick(record, 'paymentAmount', 'payment_Amount') ?? 0), 0);
   return <Fragment key={group.key}>
-    <tr className="ciit-registration-student-row"><td><button type="button" className="btn btn-sm btn-outline-primary" aria-expanded={isExpanded} aria-label={(isExpanded ? 'Collapse' : 'Expand') + ' registrations for ' + group.studentName + ' ' + group.lastName} onClick={() => setExpandedStudentKey(isExpanded ? null : group.key)}>{isExpanded ? '−' : '+'} {group.records.length}</button></td><td><strong>{group.studentName} {group.lastName}</strong><div className="small text-muted">{group.records.length} course registration{group.records.length === 1 ? '' : 's'}</div></td><td>{group.records.length} course{group.records.length === 1 ? '' : 's'}</td><td>—</td><td>—</td><td className="text-end fw-semibold">{money(totalPaid)}</td></tr>
+    <tr className="ciit-registration-student-row"><td><button type="button" className="btn btn-sm btn-outline-primary" aria-expanded={isExpanded} aria-label={(isExpanded ? 'Collapse' : 'Expand') + ' registrations for ' + group.studentName + ' ' + group.lastName} onClick={() => setExpandedStudentKey(isExpanded ? null : group.key)}>{isExpanded ? '−' : '+'} {group.records.length}</button></td><td><strong>{group.studentName} {group.lastName}</strong><div className="small text-muted">{group.records.length} course registered</div></td><td>{group.records.length} course{group.records.length === 1 ? '' : 's'}</td><td>—</td><td>—</td><td className="text-end fw-semibold">{money(totalPaid)}</td></tr>
     {isExpanded && group.records.map((record, index) => <tr className="ciit-registration-detail-row" key={String(pick(record, 'registrationId', 'registration_Id') ?? (group.key + '-' + index))}><td className="ps-4">↳ #{show(pick(record, 'registrationId', 'registration_Id'))}</td><td className="text-muted small">Course detail</td><td>{show(pick(record, 'courseName', 'course_Name'))}</td><td>{show(pick(record, 'registrationCode', 'registration_Code'))}</td><td><span className="badge rounded-pill text-bg-success">{show(pick(record, 'currentStatus', 'current_Status', 'status'))}</span></td><td className="text-end fw-semibold">{money(pick(record, 'paymentAmount', 'payment_Amount'))}</td></tr>)}
   </Fragment>;
-}) : <tr><td colSpan={6} className="ciit-table-state">No course registrations found.</td></tr>}</tbody></table></div>{!registrationsLoading && <TablePagination {...registrationPagination} label="student registration groups" />}</div>
+}) : <tr><td colSpan={6} className="ciit-table-state">No course registrations found.</td></tr>}</tbody></table></div>{!registrationsLoading && <TablePagination {...registrationPagination} label="student registration groups" />}
+      </div>}
+    </div>
 
     {modal === 'details' && selectedStudent && <Modal title="Student Profile" subtitle={`Student ID: ${selectedStudent.studentId}`} onClose={() => setModal(null)} large={false}><div className="row g-3">{[['Name', `${selectedStudent.studentName} ${selectedStudent.lastName ?? ''}`], ['Student Code', selectedStudent.studentCode], ['Mobile', selectedStudent.mobileNumber], ['Email', selectedStudent.emailAddress], ['Qualification', selectedStudent.qualification], ['Branch', selectedStudent.branchName], ['Gender', selectedStudent.gender], ['Date of Birth', selectedStudent.birthDate ? String(selectedStudent.birthDate).split('T')[0] : ''], ['Parent', selectedStudent.parentName], ['Parent Mobile', selectedStudent.parentNumber], ['WhatsApp', selectedStudent.whatsappNumber], ['Address', selectedStudent.localAddress]].map(([label, value]) => <div className="col-sm-6" key={String(label)}><div className="ciit-detail-field"><small>{String(label)}</small><strong>{show(value)}</strong></div></div>)}</div><div className="text-end mt-4"><button className="btn btn-secondary" onClick={() => setModal(null)}>Close</button></div></Modal>}
 
     </>}
 
     {modal === 'new' && <div className="ciit-registration-form-page">
-      <div className="ciit-page-heading mb-3">
+      <div className="ciit-page-heading mb-2">
         <div><h1 className="h4 mb-0">Register New Student</h1></div><button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={closeForm}>Back to Student Registration</button></div><div className="card ciit-data-card"><div className="card-body">
       {(lookupStatus.branches === 'loading' || lookupStatus.courses === 'loading') && <div className="alert alert-info py-2" role="status">Loading branches and courses...</div>}
       {(lookupStatus.branches === 'failed' || lookupStatus.courses === 'failed' || lookupStatus.qualifications === 'failed') && <AutoDismissAlert className="alert alert-warning py-2" role="status" message={[...new Set([lookupErrors.branches, lookupErrors.courses, lookupErrors.qualifications].filter(Boolean))].join(' ') || 'Some form options could not be loaded. Reopen the form to retry.'} />}
       <form onSubmit={submitNew}>
         <div className="ciit-registration-columns">
             <div className="ciit-form-section ciit-registration-personal"><h3>Personal & Address Details</h3><div className="row g-2">
-              <div className="col-12"><label className="form-label">Search Enquiry Student</label>{lookupStatus.enquiries === 'ready' ? <select className="form-select" value={selectedEnquiryId} onChange={(e) => prefillFromEnquiry(Number(e.target.value))}><option value={0}>{enquiries.length ? 'Select enquiry to auto-fill details (optional)' : 'No enquiries available'}</option>{enquiries.map((item) => <option key={item.enquiryId} value={item.enquiryId}>{item.candidateName} · {item.mobileNumber}</option>)}</select> : <div><button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadEnquiries} disabled={lookupStatus.enquiries === 'loading'}>{lookupStatus.enquiries === 'loading' ? 'Loading enquiries...' : 'Load enquiry options'}</button>{lookupStatus.enquiries === 'failed' && <span className="text-muted small ms-2" role="status">Enquiries are unavailable. You can still enter details manually.</span>}</div>}<small className="text-muted">Selecting an enquiry fills available personal details. You can edit them before registering.</small></div>
+              <div className="col-12"><label className="form-label">Search Enquiry Student</label>{lookupStatus.enquiries === 'ready' ? <select className="form-select" value={selectedEnquiryId} onChange={(e) => prefillFromEnquiry(Number(e.target.value))}><option value={0}>{enquiries.length ? 'Select enquiry to auto-fill details (optional)' : 'No enquiries available'}</option>{enquiries.map((item) => <option key={item.enquiryId} value={item.enquiryId}>{item.candidateName} · {item.mobileNumber}</option>)}</select> : <div><button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadEnquiries} disabled={lookupStatus.enquiries === 'loading'}>{lookupStatus.enquiries === 'loading' ? 'Loading enquiries...' : 'Load enquiry options'}</button>{lookupStatus.enquiries === 'failed' && <span className="text-muted small ms-2" role="status">Enquiries are unavailable. You can still enter details manually.</span>}</div>}<small className="ciit-registration-enquiry-hint text-muted">Optional: select an enquiry to auto-fill editable details.</small></div>
               <div className="col-md-6"><label className="form-label">First Name *</label><input className="form-control" required value={form.studentName} onChange={(e) => setField('studentName', e.target.value)} /></div>
               <div className="col-md-6"><label className="form-label">Last Name *</label><input className="form-control" required value={form.lastName} onChange={(e) => setField('lastName', e.target.value)} /></div>
               <div className="col-md-4"><label className="form-label">Gender *</label><select className="form-select" required value={form.gender} onChange={(e) => setField('gender', e.target.value)}><option value="">Select</option><option>Male</option><option>Female</option><option>Other</option></select></div>
@@ -373,7 +407,7 @@ export default function StudentRegistration() {
             </div></div>
           </div>
         </div>
-        {error && <div className="alert alert-danger mt-3">{error}</div>}<div className="ciit-registration-actions d-flex justify-content-end gap-2 mt-3"><button type="button" className="btn btn-light" disabled={saving} onClick={closeForm}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving || lookupStatus.branches === 'loading' || lookupStatus.courses === 'loading' || feeLoading}>{saving ? 'Registering...' : 'Register Student'}</button></div>
+        {error && <div className="alert alert-danger mt-3">{error}</div>}<div className="ciit-registration-actions d-flex justify-content-end gap-2 mt-2"><button type="button" className="btn btn-light" disabled={saving} onClick={closeForm}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving || lookupStatus.branches === 'loading' || lookupStatus.courses === 'loading' || feeLoading}>{saving ? 'Registering...' : 'Register Student'}</button></div>
       </form>
     </div></div></div>}
 
