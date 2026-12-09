@@ -1705,213 +1705,223 @@ html[data-theme="dark"] select optgroup {
   background-color: #14243a !important;
 }
 
-/* Dedicated, non-modal student registration workspace */
-.ciit-registration-form-page {
-  width: 100%;
-  min-width: 0;
+/* Student registration only: compact list and responsive registration form. */
+.ciit-student-registration {
   container-name: student-registration;
   container-type: inline-size;
-  padding: clamp(12px, 1.5vw, 24px);
-  border: 1px solid rgba(155, 190, 230, .48);
-  border-radius: 22px;
-  background: linear-gradient(145deg, rgba(247, 251, 255, .94), rgba(231, 242, 253, .88));
-  box-shadow: 0 14px 36px rgba(38, 76, 124, .10), inset 0 1px 0 rgba(255,255,255,.92);
-}
-.ciit-registration-form-page > .ciit-page-heading {
-  align-items: center;
-  gap: 14px;
-}
-.ciit-registration-form-page > .ciit-data-card {
-  border: 1px solid rgba(151, 185, 225, .42);
-  border-radius: 17px;
-  background: rgba(255,255,255,.58);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
-}
-.ciit-registration-form-page .ciit-form-section {
-  padding: clamp(14px, 1.5vw, 22px);
-  border: 1px solid rgba(151, 185, 225, .38);
-  border-radius: 14px;
-  background: rgba(245, 250, 255, .72);
-}
-.ciit-registration-form-page .ciit-form-section h3 {
-  margin-bottom: 16px;
-  color: #294361;
-  font-size: 1rem;
-  font-weight: 700;
-}
-.ciit-registration-form-page .form-control,
-.ciit-registration-form-page .form-select {
-  min-height: 40px;
-  border-radius: 10px;
-}
-.ciit-registration-form-page textarea.form-control { min-height: 66px; }
-.ciit-registration-form-page .ciit-fee-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: 11px;
-  background: rgba(219, 235, 255, .65);
-}
-html[data-theme="dark"] .ciit-registration-form-page {
-  border-color: rgba(133,166,207,.25);
-  background: linear-gradient(145deg, rgba(19,35,54,.96), rgba(12,27,44,.93));
-}
-html[data-theme="dark"] .ciit-registration-form-page > .ciit-data-card,
-html[data-theme="dark"] .ciit-registration-form-page .ciit-form-section {
-  border-color: rgba(133,166,207,.22);
-  background: rgba(23,40,60,.72);
-}
-html[data-theme="dark"] .ciit-registration-form-page .ciit-form-section h3 { color: #dceafa; }
-html[data-theme="dark"] .ciit-registration-form-page .ciit-fee-summary { background: rgba(50,80,115,.35); }
-@media (max-width: 767.98px) {
-  .ciit-registration-form-page > .ciit-page-heading { align-items: flex-start; flex-direction: column; }
-}
-
-
-/* Student registration: compact two-column workspace matching enquiry layout. */
-.ciit-registration-form-page .ciit-registration-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
-  grid-template-areas:
-    "personal course"
-    "personal academic";
-  align-items: start;
-  gap: 14px;
-}
-.ciit-registration-form-page .ciit-registration-columns > .ciit-registration-course {
-  grid-area: course;
-}
-.ciit-registration-form-page .ciit-registration-columns > .ciit-registration-academic {
-  grid-area: academic;
-}
-.ciit-registration-form-page .ciit-registration-columns > .ciit-registration-personal {
-  grid-area: personal;
-}
-.ciit-registration-form-page .ciit-registration-columns > .ciit-form-section {
   min-width: 0;
-  margin-top: 0 !important;
-  padding: 14px;
 }
-.ciit-registration-form-page .ciit-registration-columns .ciit-form-section h3 {
-  margin-bottom: 10px;
+
+.ciit-content .ciit-student-registration .ciit-data-card {
+  border: 1px solid var(--ciit-border) !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-.ciit-registration-form-page .ciit-registration-columns .form-label {
-  margin-bottom: 4px;
+
+.ciit-student-registration .ciit-page-heading {
+  gap: 10px;
+}
+
+.ciit-student-registration .ciit-page-heading .btn {
+  font-size: 13px;
+  padding: 7px 11px;
+}
+
+.ciit-student-registration .ciit-data-card .card-header {
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.ciit-student-registration .ciit-table-search {
+  width: min(100%, 340px);
+}
+
+.ciit-student-registration .ciit-table-search .form-control {
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.ciit-content .ciit-student-registration .ciit-professional-table thead th {
+  padding: 9px 10px;
+  background: #edf3f9 !important;
+  letter-spacing: 0;
+  text-transform: none;
   font-size: 12px;
   font-weight: 600;
 }
-.ciit-registration-form-page .ciit-registration-columns .form-control,
-.ciit-registration-form-page .ciit-registration-columns .form-select {
-  min-height: 34px;
-  padding: 5px 9px;
-  border-radius: 8px;
-  font-size: 13px;
-}
-.ciit-registration-form-page .ciit-registration-columns textarea.form-control {
-  min-height: 48px;
-}
-.ciit-registration-form-page .ciit-registration-columns .small {
-  font-size: 11px;
-}
-.ciit-registration-form-page .ciit-registration-columns .ciit-fee-summary {
+
+.ciit-content .ciit-student-registration .ciit-professional-table tbody td {
   padding: 8px 10px;
-  font-size: 12px;
 }
-.ciit-registration-form-page .ciit-registration-columns + .alert {
-  margin-top: 10px !important;
+
+.ciit-student-registration .ciit-student-cell {
+  min-width: 140px;
 }
-/* Keep every field within its own section, including native date inputs. */
-.ciit-registration-form-page .ciit-registration-columns > .ciit-form-section {
+
+.ciit-registration-form-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.ciit-registration-form-page > .ciit-data-card > .card-body {
+  padding: 12px;
+  min-width: 0;
+}
+
+.ciit-registration-form-page .ciit-registration-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.ciit-registration-form-page .ciit-registration-right {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ciit-registration-form-page .ciit-form-section {
   container-name: registration-section;
   container-type: inline-size;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--ciit-border);
+  border-radius: 8px;
+  background: #f8fafc;
 }
-.ciit-registration-form-page .ciit-registration-columns .row > * {
+
+.ciit-registration-form-page .ciit-form-section h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ciit-registration-form-page .ciit-form-section .row {
+  --bs-gutter-x: 10px;
+  --bs-gutter-y: 8px;
+}
+
+.ciit-registration-form-page .ciit-form-section .row > * {
   min-width: 0;
 }
-.ciit-registration-form-page .ciit-registration-columns .form-control,
-.ciit-registration-form-page .ciit-registration-columns .form-select {
+
+.ciit-registration-form-page .form-label {
+  margin-bottom: 3px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ciit-registration-form-page .form-control,
+.ciit-registration-form-page .form-select {
+  width: 100%;
   min-width: 0;
   max-width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 13px;
+  border-radius: 6px;
 }
-.ciit-registration-form-page .ciit-page-heading > div,
-.ciit-registration-form-page > .ciit-data-card > .card-body {
-  min-width: 0;
+
+.ciit-registration-form-page .form-select {
+  padding-right: 28px;
 }
-.ciit-registration-form-page .ciit-page-heading > .btn {
-  max-width: 100%;
-  white-space: normal;
+
+.ciit-registration-form-page textarea.form-control {
+  min-height: 48px;
+  resize: vertical;
 }
-.ciit-registration-form-page form > .alert {
-  overflow-wrap: anywhere;
+
+.ciit-registration-form-page .ciit-fee-summary {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
 }
+
 .ciit-registration-form-page .ciit-fee-summary > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-/* Use workspace width rather than viewport width: sidebar and zoom matter. */
-@container student-registration (max-width: 960px) {
+.ciit-registration-form-page form > .alert {
+  overflow-wrap: anywhere;
+}
+
+.ciit-student-registration .ciit-registration-actions {
+  flex-wrap: wrap;
+}
+
+.ciit-student-registration .ciit-registration-actions .btn {
+  font-size: 13px;
+  padding: 8px 14px;
+}
+
+html[data-theme="dark"] .ciit-content .ciit-student-registration .ciit-data-card {
+  background: #142437 !important;
+  border-color: var(--ciit-border) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .ciit-content .ciit-student-registration .ciit-professional-table thead th {
+  background: #233952 !important;
+}
+
+html[data-theme="dark"] .ciit-registration-form-page .ciit-form-section {
+  background: #102033;
+}
+
+@container student-registration (max-width: 700px) {
   .ciit-registration-form-page .ciit-registration-columns {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "personal"
-      "course"
-      "academic";
   }
 }
-@container registration-section (max-width: 480px) {
-  .ciit-registration-form-page .ciit-registration-columns .row > :is(.col-md-3, .col-md-4, .col-md-6) {
+
+@container registration-section (max-width: 520px) {
+  .ciit-registration-form-page .ciit-form-section .row > :is(.col-md-3, .col-md-4, .col-md-6) {
     flex: 0 0 auto;
     width: 50%;
   }
 }
-@container registration-section (max-width: 340px) {
-  .ciit-registration-form-page .ciit-registration-columns .row > :is(.col-md-3, .col-md-4, .col-md-6) {
+
+@container registration-section (max-width: 300px) {
+  .ciit-registration-form-page .ciit-form-section .row > :is(.col-md-3, .col-md-4, .col-md-6) {
     width: 100%;
   }
 }
+
 @container student-registration (max-width: 520px) {
   .ciit-registration-form-page > .ciit-page-heading {
     align-items: stretch;
     flex-direction: column;
   }
+
   .ciit-registration-form-page > .ciit-page-heading > .btn {
     width: 100%;
-  }
-  .ciit-registration-form-page > .ciit-data-card > .card-body {
-    padding: 10px;
-  }
-  .ciit-registration-form-page .ciit-registration-columns > .ciit-form-section {
-    padding: 10px;
-  }
-  .ciit-registration-form-page form > .d-flex {
-    flex-wrap: wrap;
-  }
-  .ciit-registration-form-page form > .d-flex > .btn {
-    flex: 1 1 auto;
-    max-width: 100%;
     white-space: normal;
   }
-}
-/* Fallback for browsers without container queries. */
-@supports not (container-type: inline-size) {
-  @media (max-width: 1250px) {
-    .ciit-registration-form-page .ciit-registration-columns {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas:
-        "personal"
-        "course"
-        "academic";
-    }
-  }
-}
-@media (max-width: 575.98px) {
-  .ciit-registration-form-page {
-    padding: 8px;
-  }
+
   .ciit-registration-form-page > .ciit-data-card > .card-body {
     padding: 8px;
+  }
+
+  .ciit-registration-form-page .ciit-form-section {
+    padding: 10px;
+  }
+
+  .ciit-student-registration .ciit-table-search {
+    width: 100%;
+  }
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 1050px) {
+    .ciit-registration-form-page .ciit-registration-columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 }
