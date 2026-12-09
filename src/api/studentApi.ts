@@ -1,5 +1,6 @@
 import { http } from '@/core/http/httpClient';
 import { API_ENDPOINTS } from '@/core/config/api-endpoints';
+import { courseApi } from '@/api/courseApi';
 
 export interface StudentRow {
   studentId: number;
@@ -168,8 +169,28 @@ export const studentApi = {
   },
 
   async getCourseFees(courseId: number, discount: number): Promise<Record<string, unknown>> {
-    const { data } = await http.get(`${registrationBase}/course-fees/${courseId}`, { params: { discount } });
-    return (data?.data ?? data?.result ?? data) as Record<string, unknown>;
+    if (!Number.isSafeInteger(courseId) || courseId <= 0) {
+      throw new Error('Select a valid course.');
+    }
+    if (!Number.isFinite(discount) || discount < 0) {
+      throw new Error('Enter a valid discount amount.');
+    }
+
+    // The student service no longer exposes a fee lookup in Swagger.
+    // Use the developer course record and retain the amount-based discount.
+    const course = await courseApi.getById(courseId);
+    if (!course || Number(course.courseId) !== courseId || course.deletedAt) {
+      throw new Error('The selected course is unavailable.');
+    }
+    const actualFees = course.feesAmount;
+    if (typeof actualFees !== 'number' || !Number.isFinite(actualFees) || actualFees < 0) {
+      throw new Error('Course fees are not available.');
+    }
+    if (discount > actualFees) {
+      throw new Error('Discount cannot exceed the course fee.');
+    }
+
+    return { actualFees, finalFees: Math.round((actualFees - discount) * 100) / 100 };
   },
 
   async getRegistrationById(studentId: number): Promise<unknown> {
