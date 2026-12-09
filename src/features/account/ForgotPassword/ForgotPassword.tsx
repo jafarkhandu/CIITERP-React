@@ -1,7 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { studentPasswordApi } from '@/api/studentPasswordApi';
-import { apiErrorMessage, httpStatus } from '@/core/http/errors';
+import { apiErrorMessage, httpStatus, mutationFailureStatus, friendlyBackendError } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { accountApi } from '@/api/accountApi';
 import './ForgotPassword.css';
@@ -46,16 +45,10 @@ export default function ForgotPassword({ student = false }: { student?: boolean 
     pending.current = true;
     setSaving(true);
     try {
-      if (student) {
-        await studentPasswordApi.forgotPassword({ emailAddress: email });
-      } else {
-        await accountApi.forgotPassword({ emailAddress: email }).then(body => {
-          if (body && (Number(body.statusCode ?? body.StatusCode) >= 400 || body.success === false ||
-            body.isSuccess === false || body.Success === false || body.IsSuccess === false)) {
-            throw new Error('Password reset request rejected.');
-          }
-          return '';
-        });
+      const response = await accountApi.forgotPassword({ emailAddress: email });
+      if (mutationFailureStatus(response) !== undefined) {
+        setError(friendlyBackendError(response, 'Unable to request a password reset. Please try again.'));
+        return;
       }
       setSentEmail(email);
       setSuccess('If your email is registered, you will receive a password reset link. Please check your inbox.');

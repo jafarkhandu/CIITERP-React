@@ -1,9 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { accountApi } from '@/api/accountApi';
-import { studentPasswordApi } from '@/api/studentPasswordApi';
-import { apiErrorMessage } from '@/core/http/errors';
-import { friendlyBackendError } from '@/core/http/errors';
+import { apiErrorMessage, friendlyBackendError, mutationFailureStatus } from '@/core/http/errors';
 import { studentPasswordValidation } from '@/features/student/studentPasswordValidation';
 import '@/features/account/ForgotPassword/ForgotPassword.css';
 import './ResetPassword.css';
@@ -11,6 +9,7 @@ import './ResetPassword.css';
 export default function ResetPassword({ student = false }: { student?: boolean }) {
   const [params] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const initialEmail = (location.state as { emailAddress?: unknown } | null)?.emailAddress;
   const linkEmail = params.get('email') || params.get('emailAddress') || '';
   const linkToken = params.get('token') || '';
@@ -18,11 +17,24 @@ export default function ResetPassword({ student = false }: { student?: boolean }
   const [credential, setCredential] = useState(linkToken);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [completed, setCompleted] = useState(false);
   const pending = useRef(false);
   const forgotPath = student ? '/student-forgot-password' : '/forgot-password';
+
+  useEffect(() => {
+    if (!completed) return;
+    const timer = window.setTimeout(() => {
+      navigate('/login', {
+        replace: true,
+        state: student ? { from: '/student-portal' } : undefined,
+      });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [completed, navigate, student]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,7 +49,7 @@ export default function ResetPassword({ student = false }: { student?: boolean }
       return;
     }
     const validation = studentPasswordValidation(newPassword, confirmPassword);
-    if (validation || (!student && newPassword.length < 8)) {
+    if (validation || newPassword.length < 8) {
       setError(validation || 'Password must contain at least 8 characters.');
       return;
     }
@@ -45,22 +57,15 @@ export default function ResetPassword({ student = false }: { student?: boolean }
     pending.current = true;
     setSaving(true);
     try {
-      if (student) {
-        await studentPasswordApi.resetPassword({
-          emailAddress: email.trim(), token: credential.trim(), newPassword, confirmPassword,
-        });
-      } else {
-        const response = await accountApi.resetPassword({
-          emailAddress: email.trim(),
-          token: credential.trim(),
-          newPassword, confirmPassword,
-        });
-        if (response && (Number(response.statusCode ?? response.StatusCode) >= 400 ||
-          response.success === false || response.isSuccess === false ||
-          response.Success === false || response.IsSuccess === false)) {
-          setError(friendlyBackendError(response, 'Unable to reset password. Please request a new link and try again.'));
-          return;
-        }
+      const response = await accountApi.resetPassword({
+        emailAddress: email.trim(),
+        token: credential.trim(),
+        newPassword,
+        confirmPassword,
+      });
+      if (mutationFailureStatus(response) !== undefined) {
+        setError(friendlyBackendError(response, 'Unable to reset password. Please request a new link and try again.'));
+        return;
       }
       setNewPassword('');
       setConfirmPassword('');
@@ -80,16 +85,21 @@ export default function ResetPassword({ student = false }: { student?: boolean }
         <div className="rp-card">
           <div className="rp-brand"><span>CIIT</span> Training Institute</div>
           <h1>Reset Password</h1>
-          <p className="rp-sub">Create a new password for your {student ? 'student' : 'employee'} account.</p>
+          <p className="rp-sub">Create a new password for your account.</p>
           {completed ? (
             <div className="success-message" role="status">Password reset successfully. Sign in using your new password.</div>
           ) : (
             <form onSubmit={submit} noValidate>
-              <div className="form-group">
-                <label htmlFor="reset-email">Email Address</label>
-                <input id="reset-email" type="email" autoComplete="email" value={email}
-                  readOnly={Boolean(linkEmail)} disabled={saving} onChange={event => setEmail(event.target.value)} required />
-              </div>
+              {linkEmail ? (
+                <p className="rp-account">Account: {linkEmail}</p>
+              ) : (
+                <div className="form-group">
+                  <label htmlFor="reset-email">Email Address</label>
+                  <input id="reset-email" type="email" autoComplete="email" value={email}
+                    placeholder="Enter your registered email"
+                    disabled={saving} onChange={event => setEmail(event.target.value)} required />
+                </div>
+              )}
               {!linkToken && (
                 <div className="form-group">
                   <label htmlFor="reset-credential">Reset Token</label>
@@ -100,13 +110,27 @@ export default function ResetPassword({ student = false }: { student?: boolean }
               )}
               <div className="form-group">
                 <label htmlFor="newPassword">New Password</label>
-                <input id="newPassword" type="password" autoComplete="new-password" value={newPassword}
-                  onChange={event => setNewPassword(event.target.value)} disabled={saving} required />
+                <div className="rp-password-field">
+                  <input id="newPassword" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={newPassword}
+                    onChange={event => setNewPassword(event.target.value)} disabled={saving} required />
+                  <button type="button" className="rp-password-toggle" disabled={saving}
+                    aria-label={`${showPassword ? 'Hide' : 'Show'} new password`}
+                    onClick={() => setShowPassword(previous => !previous)}>
+                    <i className={showPassword ? 'bi bi-eye-slash' : 'bi bi-eye'} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
               <div className="form-group">
                 <label htmlFor="confirmPassword">Confirm Password</label>
-                <input id="confirmPassword" type="password" autoComplete="new-password" value={confirmPassword}
-                  onChange={event => setConfirmPassword(event.target.value)} disabled={saving} required />
+                <div className="rp-password-field">
+                  <input id="confirmPassword" type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword}
+                    onChange={event => setConfirmPassword(event.target.value)} disabled={saving} required />
+                  <button type="button" className="rp-password-toggle" disabled={saving}
+                    aria-label={`${showConfirmation ? 'Hide' : 'Show'} confirm password`}
+                    onClick={() => setShowConfirmation(previous => !previous)}>
+                    <i className={showConfirmation ? 'bi bi-eye-slash' : 'bi bi-eye'} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
               {error && <div className="error-message" role="alert">{error}</div>}
               <button type="submit" className="rp-btn" disabled={saving}>{saving ? 'Resetting…' : 'Reset Password'}</button>
