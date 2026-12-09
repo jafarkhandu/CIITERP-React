@@ -1,16 +1,17 @@
-import { showSuccess } from '@/core/notifications/actionSuccess';
 import { calendarInput, withSavedOption } from '@/core/validation/editValues';
 import { dateOfBirthError, localToday, MIN_BIRTH_DATE } from '@/core/validation/dateOfBirth';
 import { apiErrorMessage, rawApiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { enquiryApi, type EnquiryRecord } from '@/api/enquiryApi';
 import { directoryApi } from '@/api/directoryApi';
 import { leadApi, type LeadRecord } from '@/api/leadApi';
 import { sendAutomaticEmail } from '@/core/notifications/automaticEmail';
 import { getEnquiryLeadSources, useEnquiryOptions } from './useEnquiryOptions';
+import { normalizeEnquiry } from './enquiryRecord';
+import { deletedRecordDate } from '@/core/validation/deletedRecord';
 import './Enquiry.css';
 
 type FormState = Omit<EnquiryRecord, 'enquiryId'>;
@@ -50,9 +51,7 @@ function matchingEnquiryLeads(leads: LeadRecord[], email: string, mobile: string
   for (const lead of leads) {
     const row = lead as unknown as Record<string, unknown>;
     const id = readLeadId(row.leadId ?? row.LeadId ?? row.lead_id ?? row.lead_Id ?? row.id);
-    const deleted = row.isDeleted ?? row.is_deleted ?? row.deleted;
-    if (!id || row.deletedAt || row.deleted_at || row.DeletedAt ||
-        deleted === true || deleted === 1 || deleted === '1' || deleted === 'true') continue;
+    if (!id || deletedRecordDate(row)) continue;
 
     const leadEmail = String(row.emailAddress ?? row.email_address ?? row.email ?? '').trim().toLowerCase();
     const leadMobile = String(row.mobileNumber ?? row.mobile_number ?? row.mobile ?? '').trim();
@@ -88,6 +87,8 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
   const { rows: leadSources } = sourceOptions;
   const [recordLoading, setRecordLoading] = useState(editMode);
   const [savedSourceId, setSavedSourceId] = useState(0);
+  const pendingSourceId = useRef(0);
+  const [originalEmail, setOriginalEmail] = useState('');
   const [recordError, setRecordError] = useState('');
   const [recordRevision, setRecordRevision] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -110,6 +111,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
   );
   const topicOptions = ['@$','1','2','Advanced Java','AI','AI ML','Ak','ALML','angular','asdf','C#','Data Analytics','DataScience','devops','Dot Net + AI with Azure','Dot Net with AI','Dotnet','DS','Excel','Excel & power bi','FrontEnd Developer','Full stack developer','Full Stack Java + DevOps + AI','full stack Python', ...form.interestedTopics.split(',').map(value => value.trim()).filter(Boolean)].filter((value, index, all) => all.indexOf(value) === index);
   function toggleSelection(key: 'enquiryFors' | 'leadSources' | 'interestedTopics', option: string) {
+    if (key === 'leadSources') pendingSourceId.current = 0;
     setForm((previous) => {
       const selected = previous[key].split(',').map((value) => value.trim()).filter(Boolean);
       const matches = (value: string) => key === 'leadSources'
@@ -133,40 +135,70 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
     void enquiryApi.getById(enquiryId).then((record) => {
       if (!active) return;
       if (record) {
-        const item = record as EnquiryRecord & Record<string, unknown>;
-        const recordId = Number(item.enquiryId ?? item.enquiry_id ?? item.enquiry_Id ?? item.id ?? 0);
-        if ((recordId && recordId !== enquiryId) || !(item.candidateName ?? item.candidate_name)) {
+        const item = normalizeEnquiry(record);
+        if ((item.enquiryId && item.enquiryId !== enquiryId) || !item.candidateName) {
           setRecordError('Saved enquiry could not be verified.');
           return;
         }
-        const linkedLeadId = readLeadId(item.leadId ?? item.LeadId ?? item.lead_id ?? item.lead_Id);
+        const linkedLeadId = readLeadId(item.leadId);
         setSavedLeadId(linkedLeadId);
-        setSavedSourceId(Number(item.sourceId ?? item.source_id ?? item.source_Id ?? 0));
+        setSavedSourceId(item.sourceId);
+        pendingSourceId.current = item.leadSources ? 0 : item.sourceId;
+        setOriginalEmail(item.emailAddress);
         setForm({
-          ...initialForm,
-          ...item,
+          enquiryDate: calendarInput(item.enquiryDate),
+          candidateName: item.candidateName,
+          gender: item.gender,
+          localAddress: item.localAddress,
+          emailAddress: item.emailAddress,
+          mobileNumber: item.mobileNumber,
+          birthDate: calendarInput(item.birthDate),
+          branchId: item.branchId,
+          branchName: item.branchName,
+          qualificationId: item.qualificationId,
+          qualification: item.qualification,
+          leadSources: item.leadSources,
+          enquiryFors: item.enquiryFors,
+          interestedTopics: item.interestedTopics,
+          status: item.status,
           leadId: linkedLeadId,
-          enquiryDate: calendarInput(item.enquiryDate ?? item.enquiry_date),
-          candidateName: String(item.candidateName ?? item.candidate_name ?? ''),
-          gender: String(item.gender ?? ''),
-          localAddress: String(item.localAddress ?? item.local_address ?? ''),
-          emailAddress: String(item.emailAddress ?? item.email_address ?? item.email ?? ''),
-          mobileNumber: String(item.mobileNumber ?? item.mobile_number ?? item.mobile ?? ''),
-          birthDate: calendarInput(item.birthDate ?? item.birth_date),
-          branchId: Number(item.branchId ?? item.branch_Id ?? item.branch_id ?? 0),
-          branchName: String(item.branchName ?? item.branch_name ?? ''),
-          qualificationId: Number(item.qualificationId ?? item.qualification_Id ?? item.qualification_id ?? 0),
-          qualification: String(item.qualification ?? item.qualification_Name ?? item.qualificationName ?? ''),
-          leadSources: String(item.leadSources ?? item.lead_sources ?? ''),
-          enquiryFors: String(item.enquiryFors ?? item.enquiry_fors ?? ''),
-          interestedTopics: String(item.interestedTopics ?? item.interested_topics ?? ''),
-          status: String(item.status ?? ''),
         });
       } else setRecordError('Unable to load enquiry details.');
     }, (cause) => { if (active) setRecordError(apiErrorMessage(cause, 'Unable to load enquiry details.')); })
       .finally(() => { if (active) setRecordLoading(false); });
     return () => { active = false; };
   }, [editMode, enquiryId, recordRevision]);
+
+  useEffect(() => {
+    if (!editMode || recordLoading || !pendingSourceId.current) return;
+    const source = leadSources.find(item => item.sourceId === pendingSourceId.current);
+    if (!source) return;
+    pendingSourceId.current = 0;
+    setForm(previous => previous.leadSources ? previous : { ...previous, leadSources: source.sourceName });
+  }, [editMode, recordLoading, leadSources]);
+
+  useEffect(() => {
+    if (!editMode || recordLoading) return;
+    setForm(previous => {
+      const name = previous.branchName?.trim().toLowerCase();
+      if (previous.branchId || !name) return previous;
+      const matches = branches.filter(item => item.name.trim().toLowerCase() === name);
+      return matches.length === 1 ? { ...previous, branchId: matches[0].id } : previous;
+    });
+  }, [editMode, recordLoading, branches]);
+
+  useEffect(() => {
+    if (!editMode || recordLoading) return;
+    setForm(previous => {
+      if (previous.qualificationId || !previous.qualification.trim()) return previous;
+      const matches = qualifications.filter(item =>
+        String(item.qualificationName ?? item.qualification_Name ?? item.qualification_name ?? item.qualification ?? item.QualificationName ?? item.name ?? '').trim().toLowerCase()
+        === previous.qualification.trim().toLowerCase());
+      const id = Number(matches[0]?.qualificationId ?? matches[0]?.qualification_Id ?? matches[0]?.qualification_id ?? matches[0]?.QualificationId ?? matches[0]?.id);
+      return matches.length === 1 && Number.isSafeInteger(id) && id > 0
+        ? { ...previous, qualificationId: id } : previous;
+    });
+  }, [editMode, recordLoading, qualifications]);
 
   function change<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -193,6 +225,10 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       const birthError = dateOfBirthError(form.birthDate);
       if (birthError) { setError(birthError); return; }
     }
+    if (pendingSourceId.current) {
+      setError('The saved lead source could not be loaded. Retry loading sources or select the correct source before saving.');
+      return;
+    }
     if (selectedSourceNames.length && sourceOptions.error) {
       setError('Lead sources could not be loaded. Retry loading the source list before saving.');
       return;
@@ -215,7 +251,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
     }
     const payload: any = {
       ...form,
-      leadId: linkedLeadId,
+      leadId: linkedLeadId ?? null,
       branchId: branch.id,
       branchName: branch.name,
       qualificationId: Number(form.qualificationId),
@@ -227,10 +263,6 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       leadSources: matchingSources.map((source) => source?.sourceName ?? '').join(', '),
       interestedTopics: form.interestedTopics.trim(),
     };
-    // The API uses a single canonical LeadId field; avoid duplicate aliases from saved records.
-    delete payload.LeadId;
-    delete payload.lead_id;
-    delete payload.lead_Id;
     setSaving(true);
     try {
       if (editMode) {
@@ -243,9 +275,16 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
           `Hello ${form.candidateName},\n\nYour enquiry has been recorded successfully. Our team will contact you about your training interests.\n\nCIIT Training Institute`,
         );
       }
-      showSuccess(editMode ? 'Enquiry updated successfully.' : 'Enquiry created successfully.');
-      navigate('/main/enquiry');
+      navigate('/main/enquiry', {
+        state: { enquirySuccess: editMode ? 'Enquiry updated successfully.' : 'Enquiry added successfully.' },
+      });
     } catch (requestError: any) {
+      const rawMessage = rawApiErrorMessage(requestError);
+      if (editMode && form.emailAddress.trim().toLowerCase() === originalEmail.trim().toLowerCase() &&
+          /email.*(?:already|duplicate|exists|in use)|(?:duplicate|already).*email/i.test(rawMessage)) {
+        setError('The server rejected this enquiry’s existing email address. Please contact your administrator; you should not need to change your email to update other details.');
+        return;
+      }
       const message = apiErrorMessage(requestError, editMode ? 'Unable to update enquiry.' : 'Unable to create enquiry.');
       setError(!linkedLeadId && /invalid\s+lead\s*id|lead\s*id.*(?:required|invalid)/i.test(rawApiErrorMessage(requestError))
         ? 'This enquiry cannot currently be saved without a linked lead. If the candidate has an existing lead, select it below. Otherwise, contact your administrator.'
@@ -274,7 +313,11 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
         <div className="enquiry-original-layout">
           <div className="enquiry-original-fields">
             <label>Enquiry Date:<input type="date" required value={form.enquiryDate} onChange={(e) => change('enquiryDate', e.target.value)} /></label>
-            <label>Branch Name:<select required disabled={branchOptions.loading || branchOptions.error} value={form.branchId} onChange={(e) => change('branchId', Number(e.target.value))}>
+            <label>Branch Name:<select required disabled={branchOptions.loading || branchOptions.error} value={form.branchId} onChange={(e) => {
+              const id = Number(e.target.value);
+              change('branchId', id);
+              change('branchName', branches.find(item => item.id === id)?.name ?? '');
+            }}>
               <option value={0}>{branchOptions.loading ? 'Loading branches…' : 'Select Branch'}</option>
               {form.branchId > 0 && !branches.some(item => item.id === form.branchId) && <option value={form.branchId}>{form.branchName || 'Saved Branch #' + form.branchId} (unavailable)</option>}
               {branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}

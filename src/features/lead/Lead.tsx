@@ -1,3 +1,4 @@
+import { deletedRecordDate } from '@/core/validation/deletedRecord';
 import { showSuccess } from '@/core/notifications/actionSuccess';
 import { calendarInput, withSavedOption } from '@/core/validation/editValues';
 import { apiErrorMessage } from '@/core/http/errors';
@@ -20,7 +21,7 @@ const STATUS_OPTIONS = ['New', 'Contacted', 'Interested', 'Converted to Enquiry'
 function normalizeLead(raw: any): LeadRecord {
   return {
     ...raw,
-    leadId: Number(raw?.leadId ?? raw?.id ?? 0),
+    leadId: Number(raw?.leadId ?? raw?.LeadId ?? raw?.lead_Id ?? raw?.lead_id ?? raw?.id ?? 0),
     candidateName: String(raw?.candidateName ?? raw?.name ?? ''),
     emailAddress: String(raw?.emailAddress ?? raw?.email ?? ''),
     mobileNumber: String(raw?.mobileNumber ?? raw?.mobile ?? ''),
@@ -30,7 +31,7 @@ function normalizeLead(raw: any): LeadRecord {
     leadDate: raw?.leadDate ?? raw?.createdAt ?? '',
     sourceId: Number(raw?.sourceId ?? raw?.leadSourceId ?? 0),
     sourceName: String(raw?.sourceName ?? ''),
-    deletedAt: raw?.deletedAt ?? raw?.deleted_at ?? ((raw?.is_deleted ?? raw?.isDeleted ?? raw?.deleted) ? 'deleted' : null),
+    deletedAt: deletedRecordDate(raw ?? {}),
   };
 }
 
@@ -86,6 +87,7 @@ export default function Lead() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [formError, setFormError] = useAutoDismissMessage();
+  const [success, setSuccess] = useAutoDismissMessage();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [trainingType, setTrainingType] = useState('');
@@ -99,8 +101,8 @@ export default function Lead() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useAutoDismissMessage();
   const [form, setForm] = useState({
-    candidateName: '', emailAddress: '', mobileNumber: '', trainingType: 'Online',
-    description: '', status: 'New', leadDate: localDateValue(), sourceId: 0, sourceName: '',
+    candidateName: '', emailAddress: '', mobileNumber: '', trainingType: '',
+    description: '', status: '', leadDate: localDateValue(), sourceId: 0, sourceName: '',
   });
 
   const canCreate = permissionService.hasPermission(PERMISSIONS.LEAD_CREATE);
@@ -179,8 +181,8 @@ export default function Lead() {
     setOriginalLeadDate(null);
     setFormError('');
     setForm({
-      candidateName: '', emailAddress: '', mobileNumber: '', trainingType: 'Online',
-      description: '', status: 'New', leadDate: localDateValue(), sourceId: 0, sourceName: '',
+      candidateName: '', emailAddress: '', mobileNumber: '', trainingType: '',
+      description: '', status: '', leadDate: localDateValue(), sourceId: 0, sourceName: '',
     });
     setShowForm(true);
   }
@@ -222,6 +224,7 @@ export default function Lead() {
     if (loadingSources) return;
     if (sourceError) { setFormError(sourceError); return; }
     setFormError('');
+    if (!form.trainingType || !form.status) { setFormError('Please select a training type and status.'); return; }
     const source = sources.find((item) => Number(item.sourceId) === Number(form.sourceId));
     if (!source) { setFormError('Select a valid lead source.'); return; }
     if (!/^\d{10}$/.test(form.mobileNumber)) { setFormError('Enter a valid 10-digit mobile number.'); return; }
@@ -230,15 +233,15 @@ export default function Lead() {
       const payload = {
         ...form, leadDate: editingLeadId && originalLeadDate && calendarInput(originalLeadDate) === form.leadDate
           ? originalLeadDate : `${form.leadDate}T00:00:00`,
-        status: editingLeadId ? form.status : 'New',
+        status: form.status,
         sourceName: source.sourceName,
       };
       if (editingLeadId) {
         await leadApi.update(editingLeadId, { leadId: editingLeadId, ...payload } as LeadRecord);
-        showSuccess('Lead updated successfully.');
+        setSuccess('Lead updated successfully.');
       } else {
         await leadApi.create(payload);
-        showSuccess('Lead created successfully.');
+        setSuccess('Lead added successfully.');
         sendAutomaticEmail(
           payload.emailAddress,
           'Your enquiry with CIIT has been received',
@@ -307,6 +310,7 @@ export default function Lead() {
         {canCreate && <button className="lead-primary-btn" type="button" onClick={openCreate}>+ Add Lead</button>}
       </div>
     </header>
+    {success && <div className="alert alert-success" role="status">{success}</div>}
     {loadError && <div className="lead-alert" role="alert">{loadError} <button type="button" onClick={() => void loadData()}>Retry</button></div>}
     {error && <AutoDismissAlert className="lead-alert" message={error}><button type="button" onClick={() => void loadData()}>Retry</button></AutoDismissAlert>}
     {sourceError && <div className="lead-alert" role="alert">{sourceError} <button type="button" disabled={loadingSources || saving} onClick={() => void loadData()}>Retry</button></div>}
@@ -327,7 +331,7 @@ export default function Lead() {
             ...(canUpdate ? [{ label: 'Edit', onSelect: () => void openEdit(lead) }] : []),
             ...(canDelete ? [{ label: 'Delete', danger: true, onSelect: () => void removeLead(lead) }] : []),
           ]} /></td></tr>)}
-        {!loading && visibleLeads.length === 0 && <tr><td colSpan={9} className="lead-empty">{loadError ? 'Could not load leads. Retry above.' : leads.some(lead => Boolean(lead.deletedAt) === (tab === 'deleted')) ? 'No leads match your filters. Clear filters to try again.' : 'No leads in this view yet.'}</td></tr>}
+        {!loading && visibleLeads.length === 0 && <tr><td colSpan={9} className="lead-empty">{loadError ? 'Could not load leads. Retry above.' : leads.some(lead => Boolean(lead.deletedAt) === (tab === 'deleted')) ? 'No leads match your filters. Clear filters to try again.' : tab === 'deleted' ? 'No deleted leads were returned by the server.' : 'No leads in this view yet.'}</td></tr>}
       </tbody>
     </table></div>
       {hasLoaded && <TablePagination {...pagination} label="leads" />}

@@ -5,9 +5,10 @@ import { AutoDismissAlert } from '@/components/AutoDismissAlert';
 import RowActionsMenu from '@/components/RowActionsMenu';
 import { TablePagination, useTablePage } from '@/components/TablePagination';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { enquiryApi, type EnquiryRecord } from '@/api/enquiryApi';
-import { directoryApi } from '@/api/directoryApi';
+import { directoryApi, type BranchOption } from '@/api/directoryApi';
+import { normalizeEnquiry } from './enquiryRecord';
 import './Enquiry.css';
 
 function formatDate(value?: string): string {
@@ -16,33 +17,19 @@ function formatDate(value?: string): string {
   return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('en-GB');
 }
 
-function normalizeEnquiry(raw: any): EnquiryRecord {
-  return {
-    ...raw,
-    enquiryId: Number(raw?.enquiryId ?? raw?.enquiry_id ?? raw?.id ?? 0),
-    enquiryDate: String(raw?.enquiryDate ?? raw?.enquiry_date ?? ''),
-    candidateName: String(raw?.candidateName ?? raw?.candidate_name ?? ''),
-    gender: String(raw?.gender ?? ''),
-    localAddress: String(raw?.localAddress ?? raw?.local_address ?? ''),
-    emailAddress: String(raw?.emailAddress ?? raw?.email_address ?? raw?.email ?? ''),
-    mobileNumber: String(raw?.mobileNumber ?? raw?.mobile_number ?? raw?.mobile ?? ''),
-    birthDate: String(raw?.birthDate ?? raw?.birth_date ?? ''),
-    qualificationId: Number(raw?.qualificationId ?? raw?.qualification_id ?? 0),
-    qualification: String(raw?.qualification ?? ''),
-    leadSources: String(raw?.leadSources ?? raw?.lead_sources ?? ''),
-    enquiryFors: String(raw?.enquiryFors ?? raw?.enquiry_fors ?? ''),
-    interestedTopics: String(raw?.interestedTopics ?? raw?.interested_topics ?? ''),
-    status: String(raw?.status ?? 'New'),
-    branchId: Number(raw?.branchId ?? raw?.branch_id ?? 0),
-    branchName: String(raw?.branchName ?? raw?.branch_name ?? ''),
-    deletedAt: raw?.deletedAt ?? raw?.deleted_at ?? ((raw?.is_deleted ?? raw?.isDeleted ?? raw?.deleted) ? 'deleted' : null),
-  };
-}
-
 export default function Enquiry() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [success, setSuccess] = useAutoDismissMessage();
+
+  useEffect(() => {
+    const message = location.state?.enquirySuccess;
+    if (typeof message !== 'string' || !message) return;
+    setSuccess(message);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location.pathname, location.search, location.state, navigate, setSuccess]);
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
-  const [branches, setBranches] = useState<string[]>([]);
+  const [branches, setBranches] = useState<BranchOption[]>([]);
   const [loading, setLoading] = useState(true);
   const loadVersion = useRef(0);
   const [error, setError] = useState('');
@@ -61,7 +48,7 @@ export default function Enquiry() {
     setError('');
 
     void directoryApi.getBranches().then((data) => {
-      if (version === loadVersion.current) setBranches(data.map((item) => item.name));
+      if (version === loadVersion.current) setBranches(data);
     }).catch(() => {
       if (version === loadVersion.current) setBranches([]);
     });
@@ -88,14 +75,17 @@ export default function Enquiry() {
     const term = search.trim().toLowerCase();
     const from = fromDate ? new Date(`${fromDate}T00:00:00`) : null;
     const to = toDate ? new Date(`${toDate}T23:59:59`) : null;
-    return enquiries.filter((item) => {
+    return enquiries.map((item) => ({
+      ...item,
+      branchName: item.branchName?.trim() || branches.find(branch => branch.id === item.branchId)?.name || '',
+    })).filter((item) => {
       if (branch && item.branchName !== branch) return false;
       if (term && !JSON.stringify(item).toLowerCase().includes(term)) return false;
       if (!from && !to) return true;
       const date = new Date(item.enquiryDate);
       return (!from || date >= from) && (!to || date <= to);
     });
-  }, [enquiries, search, branch, fromDate, toDate]);
+  }, [enquiries, branches, search, branch, fromDate, toDate]);
   const visibleEnquiries = useMemo(() => filtered.filter((item) => Boolean(item.deletedAt) === (tab === 'deleted')), [filtered, tab]);
   const { pageRows, pagination } = useTablePage(visibleEnquiries, JSON.stringify([tab, search, branch, fromDate, toDate]));
 
@@ -139,12 +129,13 @@ export default function Enquiry() {
       <div><button className="enquiry-secondary-btn" type="button" disabled={loading || exporting} onClick={() => void exportExcel()}>{exporting ? 'Exporting…' : 'Export filtered Excel'}</button>
         <button className="enquiry-primary-btn" type="button" onClick={() => navigate('/main/enquiry/add')}>+ Add Enquiry</button></div>
     </header>
+    {success && <div className="alert alert-success" role="status">{success}</div>}
     {error && <AutoDismissAlert className="enquiry-alert" message={error}><button type="button" onClick={() => void load()}>Retry</button></AutoDismissAlert>}
     {exportError && <div className="enquiry-alert" role="alert">{exportError}</div>}
     <div className="enquiry-tabs"><button type="button" className={tab === 'active' ? 'active' : ''} onClick={() => setTab('active')}>Active Enquiries</button><button type="button" className={tab === 'deleted' ? 'active' : ''} onClick={() => setTab('deleted')}>Deleted Enquiries</button></div>
     <div className="enquiry-filters">
       <input aria-label="Search enquiries" placeholder="Search candidate, email, mobile..." value={search} onChange={(event) => setSearch(event.target.value)} />
-      <select aria-label="Filter branch" value={branch} onChange={(event) => setBranch(event.target.value)}><option value="">All Branches</option>{branches.map((name) => <option key={name}>{name}</option>)}</select>
+      <select aria-label="Filter branch" value={branch} onChange={(event) => setBranch(event.target.value)}><option value="">All Branches</option>{[...new Set(branches.map(item => item.name))].map((name) => <option key={name}>{name}</option>)}</select>
       <label>From <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
       <label>To <input type="date" min={fromDate || undefined} value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
       <button className="enquiry-secondary-btn" type="button" onClick={() => { setSearch(''); setBranch(''); setFromDate(''); setToDate(''); }}>Clear filters</button>
@@ -165,7 +156,7 @@ export default function Enquiry() {
               { label: 'Delete', danger: true, onSelect: () => void removeEnquiry(item) },
             ]} /></td>
         </tr>)}
-        {!loading && visibleEnquiries.length === 0 && <tr><td colSpan={10} className="enquiry-empty">No enquiries found.</td></tr>}
+        {!loading && visibleEnquiries.length === 0 && <tr><td colSpan={10} className="enquiry-empty">{error ? 'Could not load enquiries.' : tab === 'deleted' ? 'No deleted enquiries match this view.' : 'No enquiries found.'}</td></tr>}
       </tbody>
     </table></div>
       {!loading && <TablePagination {...pagination} label="enquiries" />}

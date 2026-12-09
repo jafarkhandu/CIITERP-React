@@ -32,7 +32,13 @@ export const enquiryApi = {
   },
   async getById(id: number): Promise<EnquiryRecord> {
     const response = await http.get(`${baseUrl}/GetById/${id}`);
-    return response.data?.data ?? response.data?.result ?? response.data;
+    let record = response.data;
+    for (let depth = 0; depth < 4 && record && typeof record === 'object' && !Array.isArray(record); depth += 1) {
+      if (record.data !== undefined) record = record.data;
+      else if (record.result !== undefined) record = record.result;
+      else break;
+    }
+    return record;
   },
   async create(enquiry: Omit<EnquiryRecord, 'enquiryId'>): Promise<unknown> {
     // A direct enquiry has no related lead; keep the nullable field in JSON.
