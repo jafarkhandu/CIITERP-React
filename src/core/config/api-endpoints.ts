@@ -30,6 +30,7 @@ export const API_ENDPOINTS = Object.freeze({
   studentDetails: `${student}/StudentDetails`,
   studentPayment: `${student}/StudentPayment`,
   studentAttendance: `${student}/StudentAttendance`,
+  studentPracticeExam: `${student}/PracticeExam`,
 
   batchManagement: apiRoot('batch'),
   trainer: apiRoot('trainer'),

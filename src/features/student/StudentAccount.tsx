@@ -15,6 +15,7 @@ import StudentChangePassword from './StudentChangePassword';
 import { studentBatchApi } from '@/api/batchApi';
 import { loadStudentPhoto, removeStudentPhoto, saveStudentPhoto } from './studentPhotoStorage';
 import StudentDashboard from './StudentDashboard';
+import StudentPracticeExams from './StudentPracticeExams';
 import StudentBatchAttendance from './StudentBatchAttendance';
 import { readBatchPlaylist } from './studentBatchPlaylist';
 import '@/layouts/MainLayout.css';
@@ -24,6 +25,7 @@ const sections = [
   { id: 'student-overview', slug: 'dashboard', path: '/student-portal', title: 'Dashboard', icon: 'bi-grid-1x2-fill' },
   { id: 'student-profile', slug: 'profile', path: '/student-portal/profile', title: 'Profile', icon: 'bi-person-vcard' },
   { id: 'student-course', slug: 'courses', path: '/student-portal/courses', title: 'Courses', icon: 'bi-journal-bookmark-fill' },
+  { id: 'student-practice-exams', slug: 'practice-exams', path: '/student-portal/practice-exams', title: 'Practice Exams', icon: 'bi-ui-checks-grid' },
   { id: 'student-batch', slug: 'batches', path: '/student-portal/batches', title: 'Batches', icon: 'bi-calendar2-week' },
   { id: 'student-payments', slug: 'payments', path: '/student-portal/payments', title: 'Payments', icon: 'bi-wallet2' },
 ] as const;
@@ -639,6 +641,17 @@ export default function StudentAccount() {
               batchesError={batchesError}
               paymentRows={paymentRows}
               totalPaid={totalPaid}
+            />
+          )}
+          {activeSection === 'student-practice-exams' && (
+            <StudentPracticeExams
+              key={session.generation + ':' + studentId}
+              registrationReady={!!studentId && !recordLoading && !recordError &&
+                Number(readField(studentRecord, 'studentId', 'student_Id', 'student_id', 'StudentId')) === studentId}
+              registrationIds={ownedRegistrationIds}
+              courseNames={[...new Set(courseRows.map(row => readField(row, 'courseName', 'course_Name', 'course_name', 'CourseName'))
+                .filter((name): name is string => typeof name === 'string' && !!name.trim()))]}
+              onRetryRegistration={() => setRegistrationLookupAttempt(value => value + 1)}
             />
           )}
           {activeSection === 'student-course' && (
