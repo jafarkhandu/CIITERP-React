@@ -774,3 +774,126 @@ html[data-theme="dark"] .batch-attendance-badge.is-absent {
   color: #fecaca;
   border-color: #991b1b;
 }
+
+/* Compact batch list only. Schedule and attendance tables keep their own layout. */
+.batch-list-card {
+  container-name: batch-list;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.ciit-content .batch-list-card .batch-table-heading {
+  padding: 12px 16px;
+}
+
+.batch-list-card .batch-table-heading h2 {
+  margin: 0 0 3px;
+}
+
+.ciit-content .batch-list-card .batch-list-scroll {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ciit-content .batch-list-card .batch-list-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.ciit-content .batch-list-table thead th,
+.ciit-content .batch-list-table tbody td {
+  padding: 8px 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.batch-list-table th:nth-child(1) { width: 4%; }
+.batch-list-table th:nth-child(2) { width: 16%; }
+.batch-list-table th:nth-child(3) { width: 12%; }
+.batch-list-table th:nth-child(4) { width: 14%; }
+.batch-list-table th:nth-child(5),
+.batch-list-table th:nth-child(6) { width: 11%; }
+.batch-list-table th:nth-child(7) { width: 15%; }
+.batch-list-table th:nth-child(8) { width: 7%; }
+.batch-list-table th:nth-child(9) { width: 10%; }
+
+.ciit-content .batch-list-table th:nth-child(8),
+.ciit-content .batch-list-table td:nth-child(8),
+.ciit-content .batch-list-table th:last-child,
+.ciit-content .batch-list-table td:last-child {
+  text-align: center;
+}
+
+.batch-list-action-cell {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.batch-list-action-cell .ciit-row-single-action {
+  max-width: 100%;
+  padding: 4px 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container batch-list (max-width: 619px) {
+  .ciit-content .batch-list-card .batch-list-scroll {
+    max-height: none;
+  }
+
+  .ciit-content .batch-list-card .batch-list-table,
+  .batch-list-table tbody {
+    display: block;
+  }
+
+  .batch-list-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .batch-list-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px;
+    border-bottom: 1px solid var(--batch-border);
+  }
+
+  .batch-list-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .ciit-content .batch-list-table tbody td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .batch-list-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    color: var(--batch-muted);
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .batch-list-table .batch-empty {
+    grid-column: 1 / -1;
+  }
+
+  .batch-list-action-cell {
+    justify-content: flex-start;
+  }
+}
