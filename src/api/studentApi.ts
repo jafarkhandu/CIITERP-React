@@ -118,18 +118,6 @@ export const studentApi = {
     return data;
   },
 
-  async getRegistrationBatchAttendance(registrationId: number, batchId: number): Promise<unknown> {
-    if (!Number.isSafeInteger(registrationId) || registrationId <= 0 ||
-        !Number.isSafeInteger(batchId) || batchId <= 0) {
-      throw new Error('Valid registration and batch IDs required.');
-    }
-    const { data } = await http.get(
-      `${API_ENDPOINTS.trainer}/Attendance/get-student-attendance-details/${registrationId}/batch/${batchId}`,
-      { headers: { 'Cache-Control': 'no-cache' } },
-    );
-    return data;
-  },
-
   async getStudentDetailsById(studentId: number): Promise<unknown> {
     if (!Number.isSafeInteger(studentId) || studentId <= 0) throw new Error('Valid student ID required.');
     const { data } = await http.get(`${API_ENDPOINTS.studentDetails}/get-student-details-by-id/${studentId}`);
