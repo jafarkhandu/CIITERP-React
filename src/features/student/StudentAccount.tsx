@@ -114,7 +114,7 @@ export default function StudentAccount() {
   const [detailsError, setDetailsError] = useState('');
   const [recordLoading, setRecordLoading] = useState(Boolean(studentId));
   const [recordError, setRecordError] = useState('');
-  const [myBatchResult, setMyBatchResult] = useState<{ studentId: number; rows: StudentRecord[] } | null>(null);
+  const [myBatchResult, setMyBatchResult] = useState<{ studentId: number; generation: number; registration: StudentRecord; rows: StudentRecord[] } | null>(null);
   const [batchesLoading, setBatchesLoading] = useState(false);
   const [batchesError, setBatchesError] = useState('');
   const [batchLookupAttempt, setBatchLookupAttempt] = useState(0);
@@ -344,10 +344,11 @@ export default function StudentAccount() {
 
   useEffect(() => {
     if (!showingBatches || !studentId || !studentRecord ||
-        Number(readField(studentRecord, 'studentId', 'student_Id', 'student_id', 'StudentId')) !== studentId ||
-        myBatchResult?.studentId === studentId) return;
+        Number(readField(studentRecord, 'studentId', 'student_Id', 'student_id', 'StudentId')) !== studentId) return;
 
     let active = true;
+    const generation = session.generation;
+    setMyBatchResult(null);
     setBatchesLoading(true);
     setBatchesError('');
 
@@ -364,41 +365,59 @@ export default function StudentAccount() {
 
     // Only request batches for registrations belonging to the verified student.
     // The API must also enforce registration ownership using the Student JWT.
-    Promise.all([...registrationIds].map(async (registrationId) => {
+    Promise.allSettled([...registrationIds].map(async (registrationId) => {
       const rows = await studentBatchApi.getByRegistration(registrationId);
-      return rows.filter((row) => {
+      return rows.flatMap((row) => {
         const ownerId = readField(row, 'studentId', 'student_Id', 'student_id', 'StudentId');
         const returnedRegistrationId = readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId');
-        return (ownerId === null || Number(ownerId) === studentId) &&
-          (returnedRegistrationId === null || Number(returnedRegistrationId) === registrationId);
-      }).map((row) => ({ ...row, registrationId }));
+        if ((ownerId !== null && Number(ownerId) !== studentId) ||
+            (returnedRegistrationId !== null && Number(returnedRegistrationId) !== registrationId)) return [];
+
+        // Both services can return either flat batch fields or an assignment
+        // containing a nested batch. Preserve the registration and validate IDs.
+        const batch = asRecord(readField(row, 'batch', 'Batch'));
+        const assignedId = readField(row, 'batchId', 'batch_Id', 'batch_id', 'BatchId');
+        const nestedId = readField(batch, 'batchId', 'batch_Id', 'batch_id', 'BatchId', 'id');
+        if (assignedId !== null && nestedId !== null && Number(assignedId) !== Number(nestedId)) return [];
+        const batchId = Number(nestedId ?? assignedId);
+        if (!Number.isSafeInteger(batchId) || batchId <= 0) {
+          throw new Error('The batch service returned an assignment without a valid batch ID.');
+        }
+        return [{ ...row, ...(batch ?? {}), batchId, registrationId }];
+      });
     }))
       .then((results) => {
         if (!active) return;
-        // Keep the existing verified nested-batch fallback if registration IDs
-        // were not provided by the registration API.
-        if (!registrationIds.size && nestedRows(studentRecord, 'batches', 'Batches').length) return;
-        const ownBatches = results.flat();
-        setMyBatchResult({ studentId, rows: ownBatches });
+        if (!registrationIds.size) {
+          const nestedBatches = [
+            ...nestedRows(studentRecord, 'batches', 'Batches'),
+            ...ownedRegistrations.flatMap(row => nestedRows(row, 'batches', 'Batches')),
+          ];
+          if (!nestedBatches.length) setBatchesError('Your course registration IDs are unavailable. Assigned batches cannot be verified.');
+          return;
+        }
+
+        const ownBatches = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+        const failure = results.find(result => result.status === 'rejected');
+        if (!failure || ownBatches.length) {
+          setMyBatchResult({ studentId, generation, registration: studentRecord, rows: ownBatches });
+        }
+        if (failure?.status === 'rejected') {
+          const status = httpStatus(failure.reason);
+          setBatchesError(apiErrorMessage(failure.reason, status === 401 || status === 403
+            ? 'The batch service did not allow access to some of your registration assignments.'
+            : 'Some assigned batches could not be verified. Please retry.'));
+        }
       })
       .catch((error: unknown) => {
-        if (!active) return;
-        console.error('Student batch lookup failed:', error);
-        const status = httpStatus(error);
-        setBatchesError(apiErrorMessage(error, status === 404
-          ? 'The batch service could not find your assigned batch (404). Please retry or contact your institute.'
-          : status === 401
-            ? 'The batch service could not authenticate your student session (401). Please retry or contact your institute.'
-            : status === 403
-              ? 'The batch service did not allow access to your assigned batches (403).'
-              : 'Your assigned batches could not be loaded. Please try again.'));
+        if (active) setBatchesError(apiErrorMessage(error, 'Your assigned batches could not be loaded. Please try again.'));
       })
       .finally(() => {
         if (active) setBatchesLoading(false);
       });
 
     return () => { active = false; };
-  }, [showingBatches, studentId, studentRecord, myBatchResult?.studentId, batchLookupAttempt]);
+  }, [showingBatches, activeSection, studentId, studentRecord, session.generation, batchLookupAttempt]);
 
   // Fee and balance enrichment is only rendered for an expanded course.
   // Keep the results scoped to the verified registration snapshot and card.
@@ -493,7 +512,9 @@ export default function StudentAccount() {
         .map(row => Number(readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId')))
         .filter(id => Number.isSafeInteger(id) && id > 0),
     );
-    const batchRows = myBatchResult?.studentId === studentId
+    const batchRows = myBatchResult?.studentId === studentId &&
+      myBatchResult.generation === session.generation &&
+      myBatchResult.registration === studentRecord
       ? myBatchResult.rows
       : registrationMatchesStudent
         ? [
@@ -506,7 +527,7 @@ export default function StudentAccount() {
           })
         : [];
     return { registrations, courseRows, paymentRows, batchRows, ownedRegistrationIds };
-  }, [studentId, studentRecord, myBatchResult]);
+  }, [studentId, studentRecord, myBatchResult, session.generation]);
   const totalPaid = paymentRows.reduce((sum, row) =>
     sum + (Number(readField(row, 'paymentAmount', 'payment_Amount')) || 0), 0);
   const newestPayments = useMemo(() => [...paymentRows].sort(comparePaymentsNewestFirst), [paymentRows]);
@@ -635,7 +656,8 @@ export default function StudentAccount() {
               courseRows={courseRows}
               batchRows={batchRows}
               batchesLoading={batchesLoading}
-              batchesResolved={myBatchResult?.studentId === studentId && myBatchResult !== null}
+              batchesResolved={myBatchResult?.studentId === studentId &&
+                 myBatchResult.generation === session.generation && myBatchResult.registration === studentRecord}
               batchesError={batchesError}
               paymentRows={paymentRows}
               totalPaid={totalPaid}

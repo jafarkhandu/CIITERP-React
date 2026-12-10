@@ -95,8 +95,19 @@ export const batchStudentApi = {
 export const studentBatchApi = {
   getByRegistration: async (registrationId: number): Promise<Record<string, unknown>[]> => {
     requirePositiveId(registrationId, 'registrationId');
-    const { data } = await http.get(`${API_ENDPOINTS.studentBatch}/get-student-batches/${registrationId}`);
-    return verifiedAttendanceRows(data);
+    const config = { headers: { 'Cache-Control': 'no-cache' } };
+    const { data } = await http.get(`${API_ENDPOINTS.studentBatch}/get-student-batches/${registrationId}`, config);
+    const rows = verifiedAttendanceRows(data);
+    if (rows.length) return rows;
+
+    // An empty student-service result can disagree with the assignment service.
+    // Query only this verified registration, using the same student JWT.
+    // Never fall back after an authorization error or request a global roster.
+    const assignmentResponse = await http.get(
+      `${studentUrl}/GetStudentsByRegistrationId/${registrationId}`,
+      config,
+    );
+    return verifiedAttendanceRows(assignmentResponse.data);
   },
 };
 

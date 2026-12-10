@@ -12,6 +12,7 @@ import { API_ENDPOINTS } from '@/core/config/api-endpoints';
 import { tokenService } from '@/core/services/tokenService';
 import { authService } from '@/core/auth/authService';
 import { userSession } from '@/core/auth/session';
+import { isStudentOnlyAccount } from '@/core/auth/tokenIdentity';
 import { navigateTo } from '@/core/navigation';
 import type { LoginResponse } from '@/types/user';
 
@@ -233,6 +234,17 @@ http.interceptors.response.use(
     // failure into a staff-token refresh or logout while the student token is valid.
     if (config.url === `${API_ENDPOINTS.studentLogin}/change-password` &&
         config.method?.toLowerCase() === 'post' && !tokenService.isAccessTokenExpired()) {
+      throw error;
+    }
+
+    // A separate service may reject an otherwise valid student JWT.
+    // Keep this registration-scoped GET failure local; never use staff credentials.
+    const studentAssignmentPrefix = `${API_ENDPOINTS.batchManagement}/BatchStudent/GetStudentsByRegistrationId/`;
+    if (config.method?.toLowerCase() === 'get' &&
+        config.url?.startsWith(studentAssignmentPrefix) &&
+        /^\d+$/.test(config.url.slice(studentAssignmentPrefix.length)) &&
+        isStudentOnlyAccount(userSession.roles) &&
+        !tokenService.isAccessTokenExpired()) {
       throw error;
     }
 
