@@ -754,6 +754,9 @@ export default function StudentAccount() {
                       Number(readField(studentRecord, 'studentId', 'student_Id', 'student_id', 'StudentId')) === studentId &&
                       Number.isSafeInteger(batchId) && batchId > 0;
                     const registrationIds = [...ownedRegistrationIds];
+                    const assignmentRegistration = Number(readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId'));
+                    const assignedRegistrationId = ownedRegistrationIds.has(assignmentRegistration)
+                      ? assignmentRegistration : undefined;
                     const playlist = canViewAttendance ? readBatchPlaylist(details) : null;
                     return <article className="sp-entry" key={batchKey}>
                       <h3>{display(readField(details, 'batchName', 'batch_Name', 'batch_name', 'BatchName'))}</h3>
@@ -791,7 +794,8 @@ export default function StudentAccount() {
                           </button>
                           {expanded && (
                             <StudentBatchAttendance key={`${studentId}-${session.generation}-${batchKey}`}
-                              batchId={batchId} studentId={studentId!} registrationIds={registrationIds} />
+                              batchId={batchId} studentId={studentId!} registrationIds={registrationIds}
+                              assignedRegistrationId={assignedRegistrationId} />
                           )}
                         </div>
                       )}

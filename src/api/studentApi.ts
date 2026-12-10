@@ -111,7 +111,22 @@ const paymentBase = API_ENDPOINTS.studentPayment;
 export const studentApi = {
   async getBatchAttendance(batchId: number): Promise<unknown> {
     if (!Number.isSafeInteger(batchId) || batchId <= 0) throw new Error('Valid batch ID required.');
-    const { data } = await http.get(`${API_ENDPOINTS.studentAttendance}/get-student-batch-attendance/${batchId}/attendance`);
+    const { data } = await http.get(
+      `${API_ENDPOINTS.studentAttendance}/get-student-batch-attendance/${batchId}/attendance`,
+      { headers: { 'Cache-Control': 'no-cache' } },
+    );
+    return data;
+  },
+
+  async getRegistrationBatchAttendance(registrationId: number, batchId: number): Promise<unknown> {
+    if (!Number.isSafeInteger(registrationId) || registrationId <= 0 ||
+        !Number.isSafeInteger(batchId) || batchId <= 0) {
+      throw new Error('Valid registration and batch IDs required.');
+    }
+    const { data } = await http.get(
+      `${API_ENDPOINTS.trainer}/Attendance/get-student-attendance-details/${registrationId}/batch/${batchId}`,
+      { headers: { 'Cache-Control': 'no-cache' } },
+    );
     return data;
   },
 

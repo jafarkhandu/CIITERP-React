@@ -8,6 +8,7 @@ interface Props {
   batchId: number;
   studentId: number;
   registrationIds: number[];
+  assignedRegistrationId?: number;
 }
 
 type AttendanceState =
@@ -20,7 +21,12 @@ function formatDate(date: string): string {
   return match ? match[3] + '/' + match[2] + '/' + match[1] : date || '—';
 }
 
-export default function StudentBatchAttendance({ batchId, studentId, registrationIds }: Props) {
+export default function StudentBatchAttendance({
+  batchId,
+  studentId,
+  registrationIds,
+  assignedRegistrationId,
+}: Props) {
   const [state, setState] = useState<AttendanceState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const registrationKey = [...new Set(registrationIds)].sort((a, b) => a - b).join(',');
@@ -29,11 +35,30 @@ export default function StudentBatchAttendance({ batchId, studentId, registratio
     let active = true;
     setState({ status: 'loading' });
     const owned = registrationKey ? registrationKey.split(',').map(Number) : [];
-    studentApi.getBatchAttendance(batchId)
-      .then(response => {
-        if (!active) return;
-        const rows = normalizeStudentAttendance(response, studentId, batchId, owned);
-        setState({ status: 'ready', rows });
+    async function loadAttendance(): Promise<StudentAttendanceEntry[]> {
+      let response: unknown;
+      try {
+        response = await studentApi.getBatchAttendance(batchId);
+      } catch (error: unknown) {
+        // The student service can return 404 for a verified batch assignment.
+        // Use the documented registration-scoped endpoint, never a global
+        // attendance roster or another user's registration. Authorization
+        // remains mandatory on the backend and 401/403 are not retried here.
+        if (!active || httpStatus(error) !== 404 ||
+            assignedRegistrationId === undefined ||
+            !Number.isSafeInteger(assignedRegistrationId) ||
+            !owned.includes(assignedRegistrationId)) {
+          throw error;
+        }
+        const fallback = await studentApi.getRegistrationBatchAttendance(assignedRegistrationId, batchId);
+        return normalizeStudentAttendance(fallback, studentId, batchId, [assignedRegistrationId]);
+      }
+      return normalizeStudentAttendance(response, studentId, batchId, owned);
+    }
+
+    loadAttendance()
+      .then(rows => {
+        if (active) setState({ status: 'ready', rows });
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -41,15 +66,15 @@ export default function StudentBatchAttendance({ batchId, studentId, registratio
         setState({
           status: 'error',
           message: apiErrorMessage(error, status === 404
-            ? 'The attendance service could not find this batch (ID ' + batchId + ').'
-            : status === 403
+            ? 'Attendance records could not be retrieved for this assigned batch (ID ' + batchId + '). Please contact your institute if the issue continues.'
+            : status === 401 || status === 403
               ? 'The attendance service did not allow access to this batch.'
               : 'Your attendance could not be loaded or verified.'),
         });
       });
 
     return () => { active = false; };
-  }, [batchId, studentId, registrationKey, attempt]);
+  }, [batchId, studentId, registrationKey, assignedRegistrationId, attempt]);
 
   if (state.status === 'loading') return <p className="sp-muted" role="status">Loading your attendance…</p>;
   if (state.status === 'error') return (

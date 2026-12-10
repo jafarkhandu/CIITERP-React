@@ -238,11 +238,16 @@ http.interceptors.response.use(
     }
 
     // A separate service may reject an otherwise valid student JWT.
-    // Keep this registration-scoped GET failure local; never use staff credentials.
+    // Keep these registration-scoped GET failures local; never use staff credentials.
     const studentAssignmentPrefix = `${API_ENDPOINTS.batchManagement}/BatchStudent/GetStudentsByRegistrationId/`;
+    const studentAttendancePrefix = `${API_ENDPOINTS.trainer}/Attendance/get-student-attendance-details/`;
+    const url = config.url ?? '';
+    const isStudentAssignmentLookup = url.startsWith(studentAssignmentPrefix) &&
+      /^\d+$/.test(url.slice(studentAssignmentPrefix.length));
+    const isStudentAttendanceLookup = url.startsWith(studentAttendancePrefix) &&
+      /^\d+\/batch\/\d+$/.test(url.slice(studentAttendancePrefix.length));
     if (config.method?.toLowerCase() === 'get' &&
-        config.url?.startsWith(studentAssignmentPrefix) &&
-        /^\d+$/.test(config.url.slice(studentAssignmentPrefix.length)) &&
+        (isStudentAssignmentLookup || isStudentAttendanceLookup) &&
         isStudentOnlyAccount(userSession.roles) &&
         !tokenService.isAccessTokenExpired()) {
       throw error;
