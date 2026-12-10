@@ -25,8 +25,7 @@ const lookupUrls = new Set([
   `${API_ENDPOINTS.roles}/get-roles`,
   `${API_ENDPOINTS.lead}/LeadSource/GetAll`,
   `${API_ENDPOINTS.lead}/Qualification/GetAll`,
-  `${API_ENDPOINTS.batchManagement}/Batch/topics`,
-  `${API_ENDPOINTS.batchManagement}/Employee/get-all-for-dropdown`,
+  `${API_ENDPOINTS.user}/get-trainers`,
 ]);
 const getCache = new Map<string, { expiresAt: number; response?: AxiosResponse; pending?: Promise<AxiosResponse> }>();
 

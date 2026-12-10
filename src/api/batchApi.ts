@@ -1,6 +1,7 @@
 import { http } from '@/core/http/httpClient';
 import { API_ENDPOINTS } from '@/core/config/api-endpoints';
 import { extractRows } from '@/api/studentApi';
+import { trainingTopicApi } from '@/api/developerTrainingApi';
 
 export interface CreateBatchRequest {
   batch_name: string;
@@ -38,12 +39,12 @@ function requirePositiveId(id: number, name: string): void {
 }
 
 export const batchApi = {
-  getAll: async () => extractRows((await http.get(`${batchUrl}/get-all`)).data),
+  getAll: async () => extractRows((await http.get(`${batchUrl}/get-all-batches`)).data),
   getById: async (id: number) => {
     requirePositiveId(id, 'batchId');
-    return (await http.get(`${batchUrl}/get-by-id/${id}`)).data;
+    return (await http.get(`${batchUrl}/get-batch-by-id/${id}`)).data;
   },
-  create: async (body: CreateBatchRequest) => (await http.post(`${batchUrl}/create`, body)).data,
+  create: async (body: CreateBatchRequest) => (await http.post(`${batchUrl}/create-batch`, body)).data,
   update: async (id: number, body: Partial<CreateBatchRequest>) => {
     requirePositiveId(id, 'batchId');
     return (await http.put(`${batchUrl}/update/${id}`, body)).data;
@@ -59,11 +60,11 @@ export const batchApi = {
 };
 
 export const batchStudentApi = {
-  create: async (body: AddBatchStudentRequest) => (await http.post(`${studentUrl}/create`, body)).data,
-  getAll: async () => extractRows((await http.get(`${studentUrl}/get-all`)).data),
+  create: async (body: AddBatchStudentRequest) => (await http.post(`${studentUrl}/add-student`, body)).data,
+  getAll: async () => extractRows((await http.get(`${studentUrl}/get-all-batch-students`)).data),
   getById: async (id: number) => {
     requirePositiveId(id, 'batchStudentId');
-    return (await http.get(`${studentUrl}/${id}`)).data;
+    return (await http.get(`${studentUrl}/get-batchstudent-by-id/${id}`)).data;
   },
   update: async (id: number, body: Partial<AddBatchStudentRequest>) => {
     requirePositiveId(id, 'batchStudentId');
@@ -75,7 +76,7 @@ export const batchStudentApi = {
   },
   getByBatch: async (batchId: number) => {
     requirePositiveId(batchId, 'batchId');
-    return extractRows((await http.get(`${studentUrl}/batch/${batchId}`)).data);
+    return extractRows((await http.get(`${studentUrl}/get-students-by-batchId/${batchId}`)).data);
   },
   restore: async (id: number) => {
     requirePositiveId(id, 'batchStudentId');
@@ -106,12 +107,12 @@ export const studentBatchApi = {
 export const batchScheduleApi = {
   generate: async (batchId: number) => {
     requirePositiveId(batchId, 'batchId');
-    return (await http.post(`${scheduleUrl}/generate/${batchId}`, {})).data;
+    return (await http.post(`${scheduleUrl}/generate-batch-schedule/${batchId}`, {})).data;
   },
-  getAll: async () => extractRows((await http.get(`${scheduleUrl}/get-all`)).data),
+  getAll: async () => extractRows((await http.get(`${scheduleUrl}/get-all-batch-schedule`)).data),
   getById: async (id: number) => {
     requirePositiveId(id, 'batchScheduleId');
-    return (await http.get(`${scheduleUrl}/${id}`)).data;
+    return (await http.get(`${scheduleUrl}/get-batchschedule-by-id/${id}`)).data;
   },
   update: async (id: number, body: unknown) => {
     requirePositiveId(id, 'batchScheduleId');
@@ -123,7 +124,7 @@ export const batchScheduleApi = {
   },
   getByBatch: async (batchId: number, fresh = false) => {
     requirePositiveId(batchId, 'batchId');
-    const { data } = await http.get(`${scheduleUrl}/batch/${batchId}`,
+    const { data } = await http.get(`${scheduleUrl}/get-batch-by-batchId/${batchId}`,
       fresh ? { headers: { 'Cache-Control': 'no-cache' } } : undefined);
     return fresh ? verifiedAttendanceRows(data) : extractRows(data);
   },
@@ -203,6 +204,8 @@ export const scheduleAttendanceApi = {
 };
 
 export const batchDirectoryApi = {
-  getTopics: async () => extractRows((await http.get(`${batchUrl}/topics`)).data),
-  getEmployees: async () => extractRows((await http.get(`${baseUrl}/Employee/get-all-for-dropdown`)).data),
+  getTopics: async () => (await trainingTopicApi.getAll(true))
+    .filter((topic) => !topic.isDeleted)
+    .map((topic) => ({ topic_id: topic.topicId, topic_name: topic.topicName })),
+  getEmployees: async () => extractRows((await http.get(`${API_ENDPOINTS.user}/get-trainers`)).data),
 };
