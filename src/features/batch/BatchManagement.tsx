@@ -2,7 +2,7 @@ import { attendanceCalendarDate, calendarInput, parseBatchTime } from '@/core/va
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
-import RowActionsMenu from '@/components/RowActionsMenu';
+import type { RowActionItem } from '@/components/RowActionsMenu';
 import { TablePagination, useTablePage } from '@/components/TablePagination';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -27,6 +27,37 @@ type BatchRow = Row & { batchId: number; batchName: string };
 type RegistrationRow = Row & { registrationId: number; studentName: string; selected: boolean };
 type StudentRow = Row & { batchStudentId: number; registrationId: number; studentName: string; isPresent: boolean };
 type ScheduleTab = 'schedule' | 'students' | 'sessions' | 'records';
+
+type BatchAction = RowActionItem & { icon: string };
+
+function BatchActionButtons({
+  actions,
+  label,
+  disabled = false,
+}: {
+  actions: BatchAction[];
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="batch-actions batch-direct-actions" role="group" aria-label={label}>
+      {actions.map((action) => (
+        <button
+          key={action.label}
+          type="button"
+          className={action.danger ? 'remove' : action.icon === 'arrow-counterclockwise' ? 'restore' : undefined}
+          title={action.label}
+          aria-label={action.label}
+          disabled={disabled || Boolean(action.disabled)}
+          onClick={action.onSelect}
+        >
+          <i className={`bi bi-${action.icon}`} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const read = (row: Row, ...keys: string[]) => keys.map((key) => row?.[key]).find((value) => value !== undefined && value !== null && value !== '');
 const idOf = (row: Row) => Number(read(row, 'batch_id', 'batchId', 'BatchId', 'id') ?? 0);
 const deleted = (row: Row) => Boolean(read(row, 'is_deleted', 'isDeleted', 'deleted', 'deletedAt', 'deleted_at')) || read(row, 'is_active', 'isActive') === false;
@@ -883,28 +914,28 @@ export default function BatchManagement() {
       {loadingSchedule && <p className="batch-empty" role="status">Loading batch section…</p>}
       {scheduleError && <AutoDismissAlert className="batch-error" message={scheduleError}><button type="button" onClick={() => void viewSchedule(scheduleBatch, scheduleViewTab)}>Retry</button></AutoDismissAlert>}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'schedule' && <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table"><thead><tr><th>#</th><th>Content / Topic</th><th>Expected Date</th><th>Expected Day</th><th>Actual Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-        {schedules.map((row, index) => <tr key={String(read(row, 'batch_schedule_id', 'batchScheduleId', 'id') ?? index)}><td>{index + 1}</td><td>{String(read(row, 'content_name', 'contentName', 'topic_name') ?? '—')}</td><td>{formatDate(read(row, 'expected_date', 'expectedDate'))}</td><td>{String(read(row, 'expected_day', 'expectedDay') ?? '—')}</td><td>{formatDate(read(row, 'actual_date', 'actualDate'))}</td><td>{String(read(row, 'status') ?? '—')}</td><td><RowActionsMenu label="Schedule actions" disabled={saving} actions={deleted(row) ? [
-          { label: 'Restore schedule', onSelect: () => void restoreSchedule(row) },
+        {schedules.map((row, index) => <tr key={String(read(row, 'batch_schedule_id', 'batchScheduleId', 'id') ?? index)}><td>{index + 1}</td><td>{String(read(row, 'content_name', 'contentName', 'topic_name') ?? '—')}</td><td>{formatDate(read(row, 'expected_date', 'expectedDate'))}</td><td>{String(read(row, 'expected_day', 'expectedDay') ?? '—')}</td><td>{formatDate(read(row, 'actual_date', 'actualDate'))}</td><td>{String(read(row, 'status') ?? '—')}</td><td><BatchActionButtons label="Schedule actions" disabled={saving} actions={deleted(row) ? [
+          { label: 'Restore schedule', icon: 'arrow-counterclockwise', onSelect: () => void restoreSchedule(row) },
         ] : [
-          { label: 'Edit schedule', onSelect: () => void editSchedule(row) },
-          { label: 'Delete schedule', danger: true, onSelect: () => void removeSchedule(row) },
+          { label: 'Edit schedule', icon: 'pencil-square', onSelect: () => void editSchedule(row) },
+          { label: 'Delete schedule', icon: 'trash', danger: true, onSelect: () => void removeSchedule(row) },
         ]} /></td></tr>)}
         {!schedules.length && <tr><td colSpan={7} className="batch-empty">No schedule entries found.</td></tr>}
       </tbody></table></div>}
       {editingScheduleId > 0 && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setEditingScheduleId(0)}><form onSubmit={submitScheduleEdit} className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="schedule-edit-title" onMouseDown={(event) => event.stopPropagation()}><header><h2 id="schedule-edit-title">Update Schedule</h2><button type="button" aria-label="Close schedule editor" onClick={() => setEditingScheduleId(0)}>×</button></header><div className="batch-form-grid"><label>Actual Date<input type="date" value={dateInput(scheduleEdit.actual_date)} onChange={(e) => setScheduleEdit({ ...scheduleEdit, actual_date: e.target.value ? batchDatePayload(e.target.value) : null })}/></label><label>Status<input value={String(scheduleEdit.status ?? '')} onChange={(e) => setScheduleEdit({ ...scheduleEdit, status: e.target.value })}/></label></div><footer><button type="button" className="batch-secondary" onClick={() => setEditingScheduleId(0)}>Cancel</button><button type="submit" className="batch-primary" disabled={saving}>Update</button></footer></form></div>, document.body)}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'students' && <>
       <div className="batch-table-heading batch-schedule-section-heading"><div><h2>Assigned Students</h2><p>Students currently assigned to this batch</p></div><span className="batch-count">{roster.length} students</span></div>
-      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>#</th><th>Student</th><th>Registration ID</th><th>Action</th></tr></thead><tbody>{roster.map((student, index) => <tr key={student.batchStudentId}><td>{index + 1}</td><td>{student.studentName}</td><td>{student.registrationId}</td><td><RowActionsMenu label={`Actions for ${student.studentName}`} disabled={saving} actions={[
-          { label: 'Remove from batch', danger: true, onSelect: () => void removeStudent(student) },
+      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>#</th><th>Student</th><th>Registration ID</th><th>Action</th></tr></thead><tbody>{roster.map((student, index) => <tr key={student.batchStudentId}><td>{index + 1}</td><td>{student.studentName}</td><td>{student.registrationId}</td><td><BatchActionButtons label={`Actions for ${student.studentName}`} disabled={saving} actions={[
+          { label: 'Remove from batch', icon: 'person-dash', danger: true, onSelect: () => void removeStudent(student) },
         ]} /></td></tr>)}{!roster.length && <tr><td colSpan={4} className="batch-empty">No students assigned.</td></tr>}</tbody></table></div>
       </>}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'sessions' && <>
       <div className="batch-table-heading batch-schedule-section-heading"><div><h2>Attendance Sessions</h2><p>Attendance session records for this batch</p></div><span className="batch-count">{attendanceSessions.length} sessions</span></div>
-      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>Session ID</th><th>Schedule ID</th><th>Attendance Date</th><th>Actions</th></tr></thead><tbody>{attendanceSessions.map((item, index) => { const sessionId = Number(read(item, 'schedule_attendance_id', 'scheduleAttendanceId', 'batch_schedule_attendance_id', 'id') ?? 0); const isDeleted = deleted(item); return <tr key={sessionId || index}><td>{sessionId}</td><td>{Number(read(item, 'batch_schedule_id', 'batchScheduleId') ?? 0)}</td><td>{formatAttendanceDate(read(item, 'attendance_date', 'attendanceDate'))}</td><td><RowActionsMenu label={`Actions for attendance session ${sessionId}`} disabled={saving} actions={isDeleted ? [
-          { label: 'Restore session', onSelect: () => void restoreSession(item) },
+      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>Session ID</th><th>Schedule ID</th><th>Attendance Date</th><th>Actions</th></tr></thead><tbody>{attendanceSessions.map((item, index) => { const sessionId = Number(read(item, 'schedule_attendance_id', 'scheduleAttendanceId', 'batch_schedule_attendance_id', 'id') ?? 0); const isDeleted = deleted(item); return <tr key={sessionId || index}><td>{sessionId}</td><td>{Number(read(item, 'batch_schedule_id', 'batchScheduleId') ?? 0)}</td><td>{formatAttendanceDate(read(item, 'attendance_date', 'attendanceDate'))}</td><td><BatchActionButtons label={`Actions for attendance session ${sessionId}`} disabled={saving} actions={isDeleted ? [
+          { label: 'Restore session', icon: 'arrow-counterclockwise', onSelect: () => void restoreSession(item) },
         ] : [
-          { label: 'Edit session', onSelect: () => { setEditingSessionId(sessionId); setSessionEditDate(attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'))); } },
-          { label: 'Delete session', danger: true, onSelect: () => void removeSession(item) },
+          { label: 'Edit session', icon: 'pencil-square', onSelect: () => { setEditingSessionId(sessionId); setSessionEditDate(attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'))); } },
+          { label: 'Delete session', icon: 'trash', danger: true, onSelect: () => void removeSession(item) },
         ]} /></td></tr>; })}{!attendanceSessions.length && <tr><td colSpan={4} className="batch-empty">No attendance sessions found.</td></tr>}</tbody></table></div>
       </>}
       {editingSessionId > 0 && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setEditingSessionId(0)}><form onSubmit={submitSessionEdit} className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="attendance-edit-title" onMouseDown={(event) => event.stopPropagation()}><header><h2 id="attendance-edit-title">Edit Attendance Session</h2><button type="button" aria-label="Close attendance editor" onClick={() => setEditingSessionId(0)}>×</button></header><div className="batch-form-grid"><label>Attendance Date<input type="date" required value={sessionEditDate} onChange={(e) => setSessionEditDate(e.target.value)}/></label></div><footer><button type="button" className="batch-secondary" onClick={() => setEditingSessionId(0)}>Cancel</button><button type="submit" className="batch-primary" disabled={saving}>Update Session</button></footer></form></div>, document.body)}
@@ -971,11 +1002,11 @@ export default function BatchManagement() {
                           </span>
                         </td>
                         <td onClick={(event) => event.stopPropagation()}>
-                          <RowActionsMenu label={`Actions for attendance record ${recordId}`} disabled={saving} actions={isDeleted ? [
-                            { label: 'Restore attendance', onSelect: () => void restoreStudentAttendance(item) },
+                          <BatchActionButtons label={`Actions for attendance record ${recordId}`} disabled={saving} actions={isDeleted ? [
+                            { label: 'Restore attendance', icon: 'arrow-counterclockwise', onSelect: () => void restoreStudentAttendance(item) },
                           ] : [
-                            { label: isPresent ? 'Mark absent' : 'Mark present', onSelect: () => void toggleStudentAttendance(item) },
-                            { label: 'Delete attendance', danger: true, onSelect: () => void removeStudentAttendance(item) },
+                            { label: isPresent ? 'Mark absent' : 'Mark present', icon: isPresent ? 'person-x' : 'person-check', onSelect: () => void toggleStudentAttendance(item) },
+                            { label: 'Delete attendance', icon: 'trash', danger: true, onSelect: () => void removeStudentAttendance(item) },
                           ]} />
                         </td>
                       </tr>
@@ -1040,16 +1071,16 @@ export default function BatchManagement() {
                   </td>
                   <td role="cell" data-label="Action">
                     <div className="batch-list-action-cell">
-                      <RowActionsMenu label={`Actions for batch ${row.batchName}`} disabled={saving} actions={tab === 'active' ? [
-                        { label: 'View schedule', onSelect: () => void viewSchedule(row) },
-                        { label: 'Add students', onSelect: () => void openAddStudents(row) },
-                        { label: 'Attendance', onSelect: () => void openAttendance(row) },
-                        { label: 'View details', onSelect: () => setDetailsBatch(row) },
-                        { label: 'Generate schedule', onSelect: () => void generateSchedule(row) },
-                        { label: 'Edit batch', onSelect: () => void openEdit(row) },
-                        { label: 'Remove batch', danger: true, onSelect: () => void removeBatch(row) },
+                      <BatchActionButtons label={`Actions for batch ${row.batchName}`} disabled={saving} actions={tab === 'active' ? [
+                        { label: 'View schedule', icon: 'calendar-week', onSelect: () => void viewSchedule(row) },
+                        { label: 'Add students', icon: 'person-plus', onSelect: () => void openAddStudents(row) },
+                        { label: 'Attendance', icon: 'clipboard-check', onSelect: () => void openAttendance(row) },
+                        { label: 'View details', icon: 'eye', onSelect: () => setDetailsBatch(row) },
+                        { label: 'Generate schedule', icon: 'calendar-plus', onSelect: () => void generateSchedule(row) },
+                        { label: 'Edit batch', icon: 'pencil-square', onSelect: () => void openEdit(row) },
+                        { label: 'Remove batch', icon: 'trash', danger: true, onSelect: () => void removeBatch(row) },
                       ] : [
-                        { label: 'Restore batch', onSelect: () => void restoreBatch(row) },
+                        { label: 'Restore batch', icon: 'arrow-counterclockwise', onSelect: () => void restoreBatch(row) },
                       ]} />
                     </div>
                   </td>

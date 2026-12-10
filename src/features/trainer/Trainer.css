@@ -225,3 +225,26 @@ html[data-theme="dark"] .trainer-workspace .form-control::placeholder { color: #
 @media (prefers-reduced-motion: reduce) {
   .trainer-batch-card { transition: none; }
 }
+
+/* Keep long schedules inside their own panel instead of extending the page. */
+.trainer-batch-details .trainer-schedule-list {
+  min-width: 0;
+  max-height: min(52dvh, 420px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.trainer-batch-details .trainer-schedule-list .list-group-item > div {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trainer-batch-details .trainer-schedule-list .list-group-item > button {
+  flex: 0 0 auto;
+}
+
+.trainer-batch-details .trainer-schedule-list:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
