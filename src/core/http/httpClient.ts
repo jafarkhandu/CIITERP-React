@@ -12,7 +12,6 @@ import { API_ENDPOINTS } from '@/core/config/api-endpoints';
 import { tokenService } from '@/core/services/tokenService';
 import { authService } from '@/core/auth/authService';
 import { userSession } from '@/core/auth/session';
-import { isStudentOnlyAccount } from '@/core/auth/tokenIdentity';
 import { navigateTo } from '@/core/navigation';
 import type { LoginResponse } from '@/types/user';
 
@@ -234,15 +233,6 @@ http.interceptors.response.use(
     // failure into a staff-token refresh or logout while the student token is valid.
     if (config.url === `${API_ENDPOINTS.studentLogin}/change-password` &&
         config.method?.toLowerCase() === 'post' && !tokenService.isAccessTokenExpired()) {
-      throw error;
-    }
-    // BatchManagement is a separate API and may reject the student JWT
-    // even while the student service accepts it. Keep this optional lookup
-    // failure local; never retry it with staff credentials or grant access.
-    if (config.url === `${API_ENDPOINTS.batchManagement}/BatchStudent/my-batches` &&
-        config.method?.toLowerCase() === 'get' &&
-        isStudentOnlyAccount(userSession.roles) &&
-        !tokenService.isAccessTokenExpired()) {
       throw error;
     }
 

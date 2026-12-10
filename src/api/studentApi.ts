@@ -313,27 +313,27 @@ export const studentDetailsApi = {
 
 export const trainerApi = {
   async getMyBatches(): Promise<Record<string, unknown>[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Trainer/my-batches`);
+    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Trainer/assigned-batches`);
     return extractRows(data);
   },
   async getBatchDetails(batchId: number): Promise<Record<string, unknown>> {
-    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Trainer/batch-details/${batchId}`);
+    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Trainer/get-batch-details/${batchId}`);
     return data && typeof data === 'object' ? data as Record<string, unknown> : {};
   },
   async getBatchStudents(batchId: number): Promise<Record<string, unknown>[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Trainer/batch-students/${batchId}`);
+    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Trainer/get-batch-students/${batchId}`);
     return extractRows(data);
   },
   async getBatchSchedules(batchId: number): Promise<Record<string, unknown>[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Trainer/batch-schedules/${batchId}`);
+    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Trainer/get-batch-schedules/${batchId}`);
     return extractRows(data);
   },
   async getAttendanceStudents(scheduleId: number): Promise<Record<string, unknown>[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Attendance/schedule/${scheduleId}/students`);
+    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Attendance/get-students-for-attendance/${scheduleId}`);
     return extractRows(data);
   },
   async submitAttendance(payload: { batchScheduleId: number; attendanceDate: string; students: { registrationId: number; isPresent: boolean }[] }) {
-    const { data } = await http.post(`${API_ENDPOINTS.trainer}/Attendance/submit`, payload);
+    const { data } = await http.post(`${API_ENDPOINTS.trainer}/Attendance/mark-students-attendance`, payload);
     return data;
   },
 };

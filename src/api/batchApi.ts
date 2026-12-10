@@ -98,10 +98,6 @@ export const studentBatchApi = {
     const { data } = await http.get(`${API_ENDPOINTS.studentBatch}/get-student-batches/${registrationId}`);
     return verifiedAttendanceRows(data);
   },
-  getMyBatches: async (): Promise<Record<string, unknown>[]> => {
-    const { data } = await http.get(`${studentUrl}/my-batches`);
-    return extractRows(data);
-  },
 };
 
 export const batchScheduleApi = {
