@@ -227,7 +227,7 @@ export default function MainLayout() {
   const displayName = rawName && !/^(string|null|undefined)$/i.test(rawName) ? rawName : displayRole;
 
   return (
-    <div className={'cmp-main-layout ciit-app-shell' + (isSidebarCollapsed ? ' is-sidebar-collapsed' : '')}>
+    <div className={'cmp-main-layout ciit-app-shell ciit-staff-shell' + (isSidebarCollapsed ? ' is-sidebar-collapsed' : '')}>
       <header className="ciit-topbar">
         <div className="ciit-topbar-left">
           <button
@@ -351,7 +351,6 @@ export default function MainLayout() {
             </div>
           </div>
 
-          <div className="ciit-sidebar-section-label">MAIN MENU</div>
           <nav className="ciit-sidebar-nav">
             <ul className="ciit-sidebar-list">
               {isSuperUser ? (
@@ -477,10 +476,6 @@ export default function MainLayout() {
             </ul>
           </nav>
 
-          <div className="ciit-sidebar-footer">
-            <span className="ciit-sidebar-footer-mark"><i className="bi bi-mortarboard-fill" aria-hidden="true" /></span>
-            <span><strong>CIIT ERP</strong><small>Training Institute</small></span>
-          </div>
         </aside>
 
         <main className="ciit-workspace">

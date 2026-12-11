@@ -985,3 +985,163 @@ html[data-theme="dark"] .ciit-shell-sidebar .ciit-role-trigger.has-active-menu >
 .ciit-payments-compact .ciit-payment-filter-grid input,
 .ciit-payments-compact .ciit-payment-filter-grid select { width: 100%; min-width: 0; }
 .ciit-payments-compact .ciit-page-heading { gap: 8px; }
+
+/* Compact staff navigation. The signed-in student portal keeps its own layout. */
+@media (min-width: 992px) {
+  .ciit-staff-shell .ciit-shell-main {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-main {
+    grid-template-columns: 58px minmax(0, 1fr);
+  }
+}
+
+.ciit-staff-shell .ciit-shell-sidebar {
+  padding: 8px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-theme="dark"] .ciit-staff-shell .ciit-shell-sidebar {
+  background: #101d30;
+  box-shadow: none;
+}
+
+.ciit-staff-shell .ciit-sidebar-user {
+  gap: 7px;
+  margin-bottom: 6px;
+  padding: 4px 4px 8px;
+}
+
+.ciit-staff-shell .ciit-sidebar-avatar {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: #2563eb;
+  box-shadow: none;
+  font-size: 11px;
+}
+
+.ciit-staff-shell .ciit-sidebar-user-copy {
+  gap: 1px;
+}
+
+.ciit-staff-shell .ciit-sidebar-user-copy strong {
+  font-size: 12px;
+}
+
+.ciit-staff-shell .ciit-sidebar-user-copy small {
+  font-size: 11px;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list {
+  gap: 2px;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list a,
+.ciit-staff-shell .ciit-shell-sidebar .ciit-role-trigger {
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list a > i,
+.ciit-staff-shell .ciit-shell-sidebar .ciit-role-trigger > i:first-child {
+  flex: 0 0 16px;
+  width: 16px;
+  font-size: 14px;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list a.active-link {
+  background: #2563eb;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list a.active-link {
+  background: #1d4ed8;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list a:hover,
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list a:hover > i {
+  transform: none;
+}
+
+.ciit-staff-shell .ciit-menu-active-mark {
+  display: none;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-role-submenu {
+  gap: 2px;
+  margin: 2px 0 3px 8px;
+  padding: 0 0 0 5px;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-role-submenu a {
+  min-height: 30px;
+  padding: 5px 6px;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-role-submenu a > i {
+  font-size: 12px;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-empty {
+  padding: 6px;
+}
+
+@media (min-width: 992px) {
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar {
+    padding-inline: 5px;
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-sidebar-user {
+    padding-inline: 0;
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar .ciit-sidebar-list a,
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar .ciit-role-trigger {
+    justify-content: center;
+    padding-inline: 4px;
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar .ciit-role-submenu {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 991.98px) {
+  .ciit-staff-shell .ciit-shell-sidebar {
+    width: min(220px, calc(100vw - 36px));
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar .ciit-role-trigger {
+    justify-content: flex-start;
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-role-trigger .ciit-role-chevron {
+    display: inline-block;
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar .ciit-role-submenu {
+    margin-left: 8px;
+    padding-left: 5px;
+    border-left: 1px solid rgba(123,151,184,.28);
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-menu-active-mark {
+    display: none;
+  }
+}
