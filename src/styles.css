@@ -1984,3 +1984,150 @@ html[data-theme="dark"] .ciit-registration-form-page .ciit-form-section {
   font-size: 12px;
   line-height: 1.35;
 }
+
+/* Compact ERP controls. Explicit sizing keeps lazily loaded feature styles
+   from restoring oversized actions; colors, focus and disabled states stay intact. */
+:root {
+  --ciit-action-height: 28px;
+  --ciit-action-padding: 5px 8px;
+  --ciit-action-font: 11px;
+  --ciit-icon-action-size: 28px;
+}
+
+body :is(
+  .btn:not(.btn-close, .btn-link),
+  .batch-primary, .batch-secondary, .course-primary-btn, .course-secondary-btn,
+  .enquiry-primary-btn, .enquiry-secondary-btn, .lead-primary-btn, .lead-secondary-btn,
+  .employee-primary-btn, .employee-secondary-btn, .employee-clear-btn,
+  .fm-primary, .fm-toolbar button, .fm-toggle, .fm-delete,
+  .dt-primary, .dt-secondary, .dashboard-refresh, .dashboard-coverage-button,
+  .refresh-btn, .export-btn, .clear-btn, .lead-followup-btn,
+  .ciit-row-single-action, .employee-pagination button,
+  .sp-preview-link, .sp-profile-upload-button, .sp-student-invoice-button,
+  .sp-profile-edit-button, .sp-profile-cancel-button, .sp-batch-playlist-link,
+  .sp-batch-attendance-retry, .ciit-public-login-link, .ciit-logout
+) {
+  min-height: var(--ciit-action-height) !important;
+  padding: var(--ciit-action-padding) !important;
+  font-size: var(--ciit-action-font) !important;
+  line-height: 1.35;
+  border-radius: 6px !important;
+}
+
+body :is(
+  .batch-actions:not(.batch-direct-actions) button,
+  .course-actions button, .enquiry-actions button, .employee-actions button,
+  .dt-row-actions button, .lead-row-actions button
+) {
+  min-height: var(--ciit-action-height) !important;
+  padding: 4px 7px !important;
+  font-size: var(--ciit-action-font) !important;
+  line-height: 1.35;
+}
+
+body :is(
+  .batch-tabs button, .batch-schedule-tabs button, .enquiry-tabs button,
+  .lead-tabs button, .cd-tabs button, .sp-dock-tabs button
+) {
+  min-height: var(--ciit-action-height) !important;
+  padding: 5px 8px !important;
+  font-size: var(--ciit-action-font) !important;
+  line-height: 1.35;
+  border-radius: 6px;
+}
+
+body .ciit-row-actions-trigger,
+body .ciit-content .batch-actions.batch-direct-actions button {
+  width: var(--ciit-icon-action-size) !important;
+  height: var(--ciit-icon-action-size) !important;
+  min-height: var(--ciit-icon-action-size) !important;
+  padding: 0 !important;
+  border-radius: 6px;
+}
+
+body .ciit-content .batch-actions.batch-direct-actions button {
+  flex-basis: var(--ciit-icon-action-size);
+}
+
+body .ciit-row-actions-menu button {
+  min-height: var(--ciit-action-height);
+  padding: 5px 8px;
+  font-size: var(--ciit-action-font);
+}
+
+body .ciit-topbar .ciit-shell-icon-button {
+  flex-basis: 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  font-size: 15px;
+}
+
+body .ciit-topbar .theme-toggle {
+  min-height: 30px;
+  padding: 4px 7px;
+  gap: 5px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+body .ciit-topbar .profile-menu-trigger {
+  min-height: 32px;
+  padding: 3px 6px;
+  gap: 5px;
+  border-radius: 6px;
+}
+
+body .cmp-main-layout .profile-dropdown button {
+  min-height: var(--ciit-action-height);
+  padding: 5px 8px;
+  font-size: var(--ciit-action-font);
+}
+
+body :is(.cmp-login .login-btn, .cmp-forgot-password .fp-btn,
+  .cmp-reset-password .rp-btn, .cmp-change-password .update-button) {
+  height: auto;
+  min-height: 36px;
+  padding: 7px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+body .cmp-profile .change-password-btn {
+  min-height: 30px;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+body .ciit-student-public-shell .sp-student-detail-toggle {
+  padding: 9px 12px;
+  gap: 8px;
+}
+
+/* Hide repeated decorative labels, not page headings or functional information. */
+.ciit-content :is(.batch-eyebrow, .trainer-eyebrow, .dashboard-eyebrow,
+  .report-header .eyebrow),
+.ciit-content .ciit-section-eyebrow:has(+ :is(h1, h2, h3)),
+.ciit-modal-kicker:has(+ :is(h1, h2, h3)),
+.ciit-app-shell .ciit-topbar-heading > span {
+  display: none !important;
+}
+
+.ciit-content .batch-header h1 + p,
+.ciit-content .report-header h1 + p {
+  display: none;
+}
+
+/* Keep touch targets larger on touch-first devices. */
+@media (pointer: coarse) {
+  :root {
+    --ciit-action-height: 34px;
+    --ciit-icon-action-size: 34px;
+  }
+
+  body .ciit-topbar .ciit-shell-icon-button {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
