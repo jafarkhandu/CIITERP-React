@@ -1,0 +1,59 @@
+/* Compact accounts screens; do not change other ERP modules. */
+.ciit-content .ciit-payments-compact,
+.ciit-payment-modal {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.ciit-content .ciit-payments-compact :is(h1, h2, h3, th),
+.ciit-payment-modal :is(h1, h2, h3, th) {
+  font-size: 12px !important;
+  font-weight: 700;
+}
+
+.ciit-content .ciit-payments-compact :is(td, .small, small, .form-label, .form-control, .form-select, .btn, .badge, .alert),
+.ciit-payment-modal :is(td, .small, small, .form-label, .form-control, .form-select, .btn, .badge, .alert, .ciit-detail-field strong, .ciit-fee-summary strong, .ciit-fee-summary span) {
+  font-size: 11px !important;
+}
+
+.ciit-content .ciit-payments-compact .ciit-data-card {
+  border: 1px solid var(--ciit-border) !important;
+  background: #fff !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+
+html[data-theme="dark"] .ciit-content .ciit-payments-compact .ciit-data-card {
+  background: #142437 !important;
+}
+
+.ciit-content .ciit-payments-compact .card-header {
+  padding: 8px 10px;
+}
+
+.ciit-content .ciit-payments-compact .ciit-professional-table th,
+.ciit-content .ciit-payments-compact .ciit-professional-table td,
+.ciit-payment-modal .ciit-professional-table th,
+.ciit-payment-modal .ciit-professional-table td {
+  padding: 7px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ciit-content .ciit-payments-compact :is(.form-control, .form-select),
+.ciit-payment-modal :is(.form-control, .form-select) {
+  min-height: 30px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.ciit-payment-modal .modal-header,
+.ciit-payment-modal .modal-body,
+.ciit-payment-modal .modal-footer {
+  padding: 12px 16px;
+}
+
+.ciit-payment-modal .ciit-fee-summary {
+  padding: 8px 10px;
+}

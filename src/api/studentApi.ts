@@ -226,10 +226,17 @@ export const studentApi = {
 
           // Registration payments are recorded amounts even when is_Paid is 0.
           // The payment API confirms these amounts in totalPaid.
-          const paidAmount = paymentRows.reduce((total, payment) => {
-            const amount = Number(payment.payment_Amount ?? payment.paymentAmount ?? payment.PaymentAmount ?? 0);
-            return Number.isFinite(amount) ? total + amount : total;
-          }, 0);
+          const amounts = paymentRows.flatMap((payment) => {
+            const value = payment.payment_Amount ?? payment.paymentAmount ?? payment.payment_amount ?? payment.PaymentAmount;
+            if (value === null || value === undefined || value === '') return [];
+            const amount = Number(value);
+            return Number.isFinite(amount) ? [amount] : [];
+          });
+          const registrationPaymentAmount = registration.paymentAmount ?? registration.payment_Amount ??
+            registration.payment_amount ?? registration.PaymentAmount;
+          const paidAmount = amounts.length
+            ? amounts.reduce((total, amount) => total + amount, 0)
+            : registrationPaymentAmount;
 
           return {
             ...student,
@@ -241,6 +248,7 @@ export const studentApi = {
             courseName: registration.courseName ?? registration.course_Name ?? registration.course_name,
             registrationCode: registration.registrationCode ?? registration.registration_Code ?? registration.registration_code,
             currentStatus: registration.currentStatus ?? registration.current_Status ?? registration.status,
+            registrationPaymentAmount,
             paymentAmount: paidAmount,
           };
         });

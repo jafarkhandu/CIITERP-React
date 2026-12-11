@@ -50,6 +50,39 @@ function rows(value: unknown): Row[] {
   return Array.isArray(value) ? value.map(asRow).filter((row): row is Row => row !== null) : [];
 }
 
+// Use saved amounts only. Receipt order is based on the recorded payment ID,
+// not a user-editable payment date. Never infer an initial amount from a total.
+function coursePaymentFields(registration: Row, payments: Row[], paymentError: string): Field[] {
+  const registrationId = registrationIdOf(registration);
+  const matched = registrationId > 0
+    ? payments.filter(row => registrationIdOf(row) === registrationId)
+    : [];
+  const amountOf = (row: Row) => pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount', 'PaymentAmount');
+  const valid = matched.filter(row => {
+    const amount = amountOf(row);
+    return amount !== undefined && Number.isFinite(Number(amount));
+  });
+  const explicitInitial = pick(registration, 'initialPaymentAmount', 'initial_payment_amount', 'initial_Payment_Amount', 'InitialPaymentAmount');
+  const ordered = [...valid].filter(row => id(row, 'paymentId', 'payment_Id', 'payment_id', 'PaymentId') > 0)
+    .sort((a, b) => id(a, 'paymentId', 'payment_Id', 'payment_id', 'PaymentId') -
+      id(b, 'paymentId', 'payment_Id', 'payment_id', 'PaymentId'));
+  const recorded = pick(registration, 'registrationPaymentAmount', 'paymentAmount', 'payment_Amount', 'payment_amount', 'PaymentAmount');
+  const fields: Field[] = [['Initial Payment', money(explicitInitial)]];
+  if (explicitInitial === undefined) {
+    if (ordered.length && !paymentError) {
+      fields[0] = ['First Recorded Payment', money(amountOf(ordered[0]))];
+    } else if (recorded !== undefined && !Array.isArray(registration.payments ?? registration.Payments)) {
+      fields[0] = ['Recorded Registration Payment', money(recorded)];
+    } else if (registration.registrationPaymentAmount !== undefined) {
+      fields[0] = ['Recorded Registration Payment', money(registration.registrationPaymentAmount)];
+    }
+  }
+  fields.push(['Total Paid', !paymentError && valid.length === matched.length && matched.length
+    ? money(valid.reduce((sum, row) => sum + Number(amountOf(row)), 0))
+    : money(pick(registration, 'totalPaid', 'total_Paid', 'total_paid'))]);
+  return fields;
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="card ciit-data-card ciit-registration-detail-section">
@@ -186,6 +219,7 @@ function Details({ studentId }: { studentId: number }) {
                       ['Course Fee', money(pick(row, 'actualFees', 'actual_Fees', 'feesAmount'))],
                       ['Discount', money(pick(row, 'discount', 'Discount'))],
                       ['Final Fee', money(pick(row, 'finalFees', 'final_Fees'))],
+                      ...coursePaymentFields(row, payments, paymentError),
                       ['Remaining Balance', money(pick(row, 'remainingBalance', 'remaining_Balance'))],
                     ]} />
                   </article>
