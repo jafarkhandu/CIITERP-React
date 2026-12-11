@@ -277,7 +277,9 @@ export const studentApi = {
 
   async getPaymentById(paymentId: number): Promise<PaymentRow> {
     if (!Number.isInteger(paymentId) || paymentId <= 0) throw new Error('paymentId must be a positive integer.');
-    const { data } = await http.get(`${paymentBase}/get-student-payment-by-paymentId/${paymentId}`);
+    const { data } = await http.get(`${paymentBase}/get-student-payment-by-paymentId/${paymentId}`, {
+      headers: { 'Cache-Control': 'no-cache' },
+    });
     return (data?.data ?? data?.result ?? data) as PaymentRow;
   },
 

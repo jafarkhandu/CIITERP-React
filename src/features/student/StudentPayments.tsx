@@ -38,6 +38,42 @@ const dateLabel = (value: unknown): string => {
   return `${day}/${month}/${year}`;
 };
 const pick = (r: Row, ...keys: string[]) => keys.map((k) => r[k]).find((v) => v !== undefined && v !== null && v !== '');
+// Empty and null descriptions are saved values, not missing fields.
+function readPaymentField(row: Row, ...keys: string[]): unknown {
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(row, key) && row[key] !== undefined) {
+      return row[key];
+    }
+  }
+  return undefined;
+}
+
+function paymentUpdateMismatches(row: Row, paymentId: number, expected: PaymentRequest): string[] {
+  const field = (...keys: string[]) => readPaymentField(row, ...keys);
+  if (Number(field('paymentId', 'payment_id', 'payment_Id', 'PaymentId')) !== paymentId ||
+      Number(field('registrationId', 'registration_id', 'registration_Id', 'RegistrationId')) !== expected.registrationId) {
+    return ['payment identity'];
+  }
+
+  const mismatches: string[] = [];
+  const amount = field('paymentAmount', 'payment_amount', 'payment_Amount', 'PaymentAmount');
+  const date = field('paymentDate', 'payment_date', 'payment_Date', 'PaymentDate');
+  const mode = field('paymentMode', 'payment_mode', 'payment_Mode', 'PaymentMode');
+  const description = field('paymentDescription', 'payment_description', 'payment_Description', 'PaymentDescription');
+
+  if (amount === null || amount === undefined || amount === '' || Number(amount) !== expected.paymentAmount) {
+    mismatches.push('amount');
+  }
+  if (dateKey(date) !== dateKey(expected.paymentDate)) mismatches.push('payment date');
+  if (typeof mode !== 'string' || mode.trim().toLowerCase() !== expected.paymentMode.trim().toLowerCase()) {
+    mismatches.push('payment mode');
+  }
+  if (description === undefined || String(description ?? '') !== expected.paymentDescription) {
+    mismatches.push('description');
+  }
+  return mismatches;
+}
+
 function mapRegistrations(rows: Row[]): Registration[] {
   const mapped: Registration[] = [];
   for (const row of rows) {
@@ -69,6 +105,7 @@ export default function StudentPayments() {
   const [paymentStatus, setPaymentStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [registrationStatus, setRegistrationStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   const [paymentsError, setPaymentsError] = useState('');
+  const [updateWarning, setUpdateWarning] = useState('');
   const [registrationError, setRegistrationError] = useState('');
   const loadRevision = useRef(0);
   const feeRevision = useRef(0);
@@ -106,8 +143,10 @@ export default function StudentPayments() {
         payment,
         time: Date.parse(payment.paymentDate ?? ''),
       })).sort((a, b) => b.time - a.time);
-      setPayments(sorted.map(({ payment }) => payment));
+      const refreshed = sorted.map(({ payment }) => payment);
+      setPayments(refreshed);
       setPaymentStatus('ready');
+      return refreshed;
     } catch (requestError) {
       if (loadRevision.current !== revision) return;
       console.error('Payment page data load failed:', requestError);
@@ -253,6 +292,7 @@ export default function StudentPayments() {
     setDetailsLoading(true);
     try {
       const details = await studentApi.getPaymentById(payment.paymentId);
+      const description = readPaymentField(details, 'paymentDescription', 'payment_description', 'payment_Description', 'PaymentDescription');
       setDetailPayment({
         ...payment,
         ...details,
@@ -260,7 +300,7 @@ export default function StudentPayments() {
         paymentDate: String(pick(details, 'paymentDate', 'payment_date', 'payment_Date') ?? payment.paymentDate ?? ''),
         paymentAmount: Number(pick(details, 'paymentAmount', 'payment_amount', 'payment_Amount') ?? payment.paymentAmount ?? 0),
         paymentMode: String(pick(details, 'paymentMode', 'payment_mode', 'payment_Mode') ?? payment.paymentMode ?? ''),
-        paymentDescription: String(pick(details, 'paymentDescription', 'payment_description', 'payment_Description') ?? payment.paymentDescription ?? ''),
+        paymentDescription: String(description === undefined ? payment.paymentDescription ?? '' : description ?? ''),
         registrationId: Number(pick(details, 'registrationId', 'registration_id', 'registration_Id') ?? payment.registrationId ?? 0),
         studentName: String(pick(details, 'studentName', 'student_name', 'student_Name') ?? payment.studentName ?? ''),
         lastName: String(pick(details, 'lastName', 'last_name', 'last_Name') ?? payment.lastName ?? ''),
@@ -309,7 +349,7 @@ export default function StudentPayments() {
         paymentDate: dateKey(savedDate),
         paymentAmount: amount,
         paymentMode: mode,
-        paymentDescription: String(details.paymentDescription ?? pick(details, 'payment_description', 'payment_Description') ?? ''),
+        paymentDescription: String(readPaymentField(details, 'paymentDescription', 'payment_description', 'payment_Description', 'PaymentDescription') ?? ''),
       });
     } catch (cause) {
       if (feeRevision.current === revision) {
@@ -363,12 +403,38 @@ export default function StudentPayments() {
     };
 
     setSaving(true);
+    setUpdateWarning('');
     try {
       await studentApi.updatePayment(editingPaymentId, payload);
-      showSuccess('Payment updated successfully.');
       setModal(null);
       setEditingPaymentId(0);
-      await loadPayments();
+
+      // The server may acknowledge a partial write with HTTP 200. Verify the
+      // saved record and refreshed list before reporting a successful update.
+      // Never repeat a financial mutation automatically.
+      let mismatches: string[] | undefined;
+      try {
+        const saved = await studentApi.getPaymentById(payment.paymentId);
+        mismatches = paymentUpdateMismatches(saved, payment.paymentId, payload);
+      } catch {
+        setUpdateWarning('Payment #' + payment.paymentId + ': update acknowledged, but saved details could not be verified. Check the record before retrying.');
+      }
+
+      const refreshed = await loadPayments();
+      const savedInList = refreshed?.find(item => item.paymentId === payment.paymentId);
+      if (mismatches !== undefined) {
+        if (savedInList) {
+          mismatches = [...new Set([...mismatches, ...paymentUpdateMismatches(savedInList, payment.paymentId, payload)])];
+        }
+        if (mismatches.length) {
+          setUpdateWarning('Payment #' + payment.paymentId + ': the server did not return the requested ' +
+            mismatches.join(', ') + '. Check the saved record and contact support before retrying.');
+        } else if (!savedInList) {
+          setUpdateWarning('Payment #' + payment.paymentId + ': saved details matched, but the payment list could not be verified. Refresh before retrying.');
+        } else {
+          showSuccess('Payment updated successfully.');
+        }
+      }
     } catch (err) {
       console.error('Payment update failed:', err);
       setError(apiErrorMessage(err, 'Payment could not be updated. Verify the details and try again.'));
@@ -440,6 +506,12 @@ export default function StudentPayments() {
 
   return <section className="container-fluid py-2 ciit-data-page ciit-payments-compact">
     <div className="ciit-page-heading mb-2"><div><h1 className="h3 mb-0">Student Payments</h1></div><div className="d-flex flex-wrap gap-2"><button className="btn btn-outline-primary" onClick={() => { setError(''); void loadPayments(); }} disabled={paymentStatus === 'loading' || saving || modal !== null}><i className="bi bi-arrow-clockwise me-1" />Refresh</button><button className="btn btn-primary" onClick={openCreate} disabled={saving}><i className="bi bi-plus-lg me-1" />Create Payment</button></div></div>
+    {!modal && updateWarning && (
+      <div className="alert alert-warning d-flex align-items-start justify-content-between gap-2" role="alert">
+        <span>{updateWarning}</span>
+        <button type="button" className="btn-close" aria-label="Dismiss payment update warning" onClick={() => setUpdateWarning('')} />
+      </div>
+    )}
     {!modal && (error || paymentsError) && <AutoDismissAlert className="alert alert-warning" message={error || paymentsError} />}
     <div className="card ciit-data-card mb-2"><div className="card-header py-2"><h2 className="h6 mb-0">Payment Filters</h2><button type="button" className="btn btn-sm btn-light" onClick={clearFilters}><i className="bi bi-x-circle me-1" />Clear filters</button></div><div className="card-body py-2"><div className="ciit-payment-filter-grid"><div><label className="form-label mb-1" htmlFor="payment-filter-search">Search</label><div className="ciit-table-search w-100"><i className="bi bi-search" /><input id="payment-filter-search" className="form-control" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Student, payment ID, registration..." /></div></div><div><label className="form-label mb-1" htmlFor="payment-filter-from">From Date</label><input id="payment-filter-from" type="date" className="form-control" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></div><div><label className="form-label mb-1" htmlFor="payment-filter-to">To Date</label><input id="payment-filter-to" type="date" className="form-control" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} /></div><div><label className="form-label mb-1" htmlFor="payment-filter-mode">Payment Mode</label><select id="payment-filter-mode" className="form-select" value={mode} onChange={(e) => setMode(e.target.value)}><option value="">All Modes</option>{['Cash', 'UPI', 'Online', 'Card', 'Bank Transfer', 'Cheque'].map((m) => <option key={m}>{m}</option>)}</select></div></div></div></div>
     <div className="card ciit-data-card"><div className="card-header"><div><h2 className="h6 mb-1">Student Payment Records</h2><span className="small text-muted">{paymentStatus === 'ready' ? `${uniqueStudents.length} students · ${filtered.length} payments · Total: ${money(total)}` : paymentStatus === 'loading' ? 'Loading results…' : 'Results unavailable — refresh to retry.'}</span></div></div><div className="table-responsive"><table className="table table-hover align-middle ciit-professional-table mb-0"><thead><tr><th>#</th><th>Student ID</th><th>Student</th><th>Email</th><th>Payment Count</th><th className="text-end">Total Paid</th><th className="text-end">Actions</th></tr></thead><tbody>{paymentStatus === 'loading' ? <tr><td colSpan={7} className="ciit-table-state">Loading payment records...</td></tr> : paymentStatus === 'failed' ? <tr><td colSpan={7} className="ciit-table-state">Unable to load current payment records. Use Refresh to retry.</td></tr> : visibleStudents.length ? visibleStudents.map((item, i) => <tr key={String(item.student.studentId || item.student.registrationId || i)}><td>{studentPagination.firstRow + i}</td><td>{item.student.studentId || '—'}</td><td className="fw-semibold">{item.student.studentName} {item.student.lastName}</td><td>{String(item.student.emailAddress ?? '—')}</td><td><span className="badge rounded-pill text-bg-light">{item.count}</span></td><td className="text-end fw-semibold">{money(item.total)}</td><td className="text-end"><button className="btn btn-sm btn-outline-primary" onClick={() => { setReceiptStudent(item.student); setModal('receipts'); }}><i className="bi bi-receipt me-1" />Receipts</button></td></tr>) : <tr><td colSpan={7} className="ciit-table-state">No payment records match these filters.</td></tr>}</tbody></table></div>{paymentStatus === 'ready' && <TablePagination {...studentPagination} label="students with payments" />}</div>
