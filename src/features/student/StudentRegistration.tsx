@@ -1,12 +1,11 @@
 import { dateOfBirthError, localToday, MIN_BIRTH_DATE } from '@/core/validation/dateOfBirth';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
-import RowActionsMenu from '@/components/RowActionsMenu';
+import { Link, useNavigate } from 'react-router-dom';
 import { TablePagination, useTablePage } from '@/components/TablePagination';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FormEvent, ReactNode } from 'react';
-import { Fragment } from 'react';
 import { API_ENDPOINTS } from '@/core/config/api-endpoints';
 import { http } from '@/core/http/httpClient';
 import { apiErrorMessage } from '@/core/http/errors';
@@ -15,6 +14,7 @@ import { directoryApi, type BranchOption } from '@/api/directoryApi';
 import { studentApi, type RegistrationRequest, type StudentRow } from '@/api/studentApi';
 import { enquiryApi, type EnquiryRecord } from '@/api/enquiryApi';
 import { sendAutomaticEmail } from '@/core/notifications/automaticEmail';
+import './StudentRegistration.css';
 
 type Row = Record<string, unknown>;
 type Qualification = { qualificationId: number; qualification: string };
@@ -37,7 +37,7 @@ const freshForm = () => ({
 });
 
 function Modal({ title, subtitle, onClose, children, large = true }: { title: string; subtitle: string; onClose: () => void; children: ReactNode; large?: boolean }) {
-  return createPortal(<div className="ciit-modal-backdrop" onMouseDown={onClose}>
+  return createPortal(<div className="ciit-modal-backdrop ciit-registration-modal" onMouseDown={onClose}>
     <div className="ciit-modal-window" role="dialog" aria-modal="true" aria-labelledby="student-modal-title" onMouseDown={(e) => e.stopPropagation()}>
       <div className="ciit-modal-dialog" style={{ maxWidth: large ? 980 : 620 }}>
         <div className="modal-content ciit-glass-modal">
@@ -51,18 +51,14 @@ function Modal({ title, subtitle, onClose, children, large = true }: { title: st
 
 export default function StudentRegistration() {
   const [students, setStudents] = useState<StudentRow[]>([]);
-  const [registrations, setRegistrations] = useState<Row[]>([]);
+  const navigate = useNavigate();
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [qualifications, setQualifications] = useState<Qualification[]>([]);
   const [courses, setCourses] = useState<TrainingCourseRecord[]>([]);
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
   const [selectedEnquiryId, setSelectedEnquiryId] = useState(0);
   const [search, setSearch] = useState('');
-  const [regSearch, setRegSearch] = useState('');
-  const [activeTab, setActiveTab] = useState<'directory' | 'records'>('directory');
-  const [expandedStudentKey, setExpandedStudentKey] = useState<string | null>(null);
   const [studentsLoading, setStudentsLoading] = useState(true);
-  const [registrationsLoading, setRegistrationsLoading] = useState(true);
   const [recordsError, setRecordsError] = useAutoDismissMessage();
   const [lookupStatus, setLookupStatus] = useState<Partial<Record<Lookup, LookupStatus>>>({});
   const [lookupErrors, setLookupErrors] = useState<Partial<Record<Lookup, string>>>({});
@@ -74,8 +70,7 @@ export default function StudentRegistration() {
   const [feeLoading, setFeeLoading] = useState(false);
   const [error, setError] = useAutoDismissMessage();
   const [success, setSuccess] = useAutoDismissMessage();
-  const [modal, setModal] = useState<'new' | 'existing' | 'details' | null>(null);
-  const [selectedStudent, setSelectedStudent] = useState<StudentRow | null>(null);
+  const [modal, setModal] = useState<'new' | 'existing' | null>(null);
   const [form, setForm] = useState(freshForm);
   const [existingStudentId, setExistingStudentId] = useState(0);
   const [existingCourseId, setExistingCourseId] = useState(0);
@@ -86,7 +81,6 @@ export default function StudentRegistration() {
   const loadData = useCallback(async () => {
     const revision = ++dataRevision.current;
     setStudentsLoading(true);
-    setRegistrationsLoading(true);
     setRecordsError('');
 
     const load = async <T,>(request: Promise<T>, assign: (rows: T) => void, finish: () => void) => {
@@ -104,7 +98,6 @@ export default function StudentRegistration() {
 
     await Promise.all([
       load(studentApi.getStudents(), setStudents, () => setStudentsLoading(false)),
-      load(studentApi.getRegistrations(), setRegistrations, () => setRegistrationsLoading(false)),
     ]);
   }, []);
 
@@ -144,28 +137,7 @@ export default function StudentRegistration() {
     if (!q) return students;
     return students.filter((s) => [s.studentId, s.studentName, s.lastName, s.studentCode, s.mobileNumber, s.emailAddress, s.qualification, s.branchName].some((v) => String(v ?? '').toLowerCase().includes(q)));
   }, [students, search]);
-  const visibleRegs = useMemo(() => {
-    const q = regSearch.trim().toLowerCase();
-    if (!q) return registrations;
-    return registrations.filter((r) => [pick(r, 'registrationId', 'registration_Id'), pick(r, 'studentName', 'student_Name'), pick(r, 'courseName', 'course_Name'), pick(r, 'registrationCode', 'registration_Code')].some((v) => String(v ?? '').toLowerCase().includes(q)));
-  }, [registrations, regSearch]);
-
-  const groupedRegs = useMemo(() => {
-    const groups = new Map<string, { key: string; studentName: string; lastName: string; records: Row[] }>();
-    visibleRegs.forEach((registration) => {
-      const studentId = pick(registration, 'studentId', 'student_Id', 'student_id');
-      const studentName = String(pick(registration, 'studentName', 'student_Name', 'student_name') ?? 'Unknown student').trim();
-      const lastName = String(pick(registration, 'lastName', 'last_Name', 'last_name') ?? '').trim();
-      const key = studentId != null && studentId !== '' ? 'student-' + studentId : 'name-' + (studentName + ' ' + lastName).toLowerCase();
-      const group = groups.get(key);
-      if (group) group.records.push(registration);
-      else groups.set(key, { key, studentName, lastName, records: [registration] });
-    });
-    return Array.from(groups.values());
-  }, [visibleRegs]);
-
   const { pageRows: studentPage, pagination: studentPagination } = useTablePage(visibleStudents, search);
-  const { pageRows: registrationPage, pagination: registrationPagination } = useTablePage(groupedRegs, regSearch);
 
   function resetFees() {
     feeRevision.current += 1;
@@ -296,61 +268,59 @@ export default function StudentRegistration() {
   return <section className="container-fluid py-2 ciit-data-page ciit-student-registration">
     {modal !== 'new' && <>
     <div className="ciit-page-heading mb-3">
-      <div><h1 className="h4 mb-0">Student Registration</h1></div><div className="d-flex flex-wrap gap-2"><button className="btn btn-outline-primary" onClick={() => { setError(''); void loadData(); }} disabled={studentsLoading || registrationsLoading || saving}><i className="bi bi-arrow-clockwise me-1" />Refresh</button><button className="btn btn-outline-primary" onClick={() => openForm('existing')}><i className="bi bi-person-plus me-1" />Register Existing Student</button><button className="btn btn-primary" onClick={() => openForm('new')}><i className="bi bi-plus-lg me-1" />Register New Student</button></div></div>
+      <div><h1 className="h4 mb-0">Student Registration</h1></div><div className="d-flex flex-wrap gap-2"><button className="btn btn-outline-primary" onClick={() => { setError(''); void loadData(); }} disabled={studentsLoading || saving}><i className="bi bi-arrow-clockwise me-1" />Refresh</button><button className="btn btn-outline-primary" onClick={() => openForm('existing')}><i className="bi bi-person-plus me-1" />Register Existing Student</button><button className="btn btn-primary" onClick={() => openForm('new')}><i className="bi bi-plus-lg me-1" />Register New Student</button></div></div>
     {(error || recordsError) && !modal && <div className="alert alert-warning" role="status">{error || recordsError}</div>}{success && <div className="alert alert-success">{success}</div>}
-    <div className="ciit-registration-tabs" role="tablist" aria-label="Registration sections">
-      {([
-        { id: 'directory', label: 'Student Directory', panelId: 'student-directory' },
-        { id: 'records', label: 'Course Registration Records', panelId: 'course-registration-records' },
-      ] as const).map((tab) => (
-        <button
-          key={tab.id}
-          id={`registration-tab-${tab.id}`}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === tab.id}
-          aria-controls={tab.panelId}
-          tabIndex={activeTab === tab.id ? 0 : -1}
-          className={`ciit-registration-tab${activeTab === tab.id ? ' is-active' : ''}`}
-          onClick={() => setActiveTab(tab.id)}
-          onKeyDown={(event) => {
-            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-            event.preventDefault();
-            const target = event.key === 'Home' ? 'directory'
-              : event.key === 'End' ? 'records'
-              : tab.id === 'directory' ? 'records' : 'directory';
-            setActiveTab(target);
-            event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#registration-tab-${target}`)?.focus();
-          }}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
-    <div id="student-directory" role="tabpanel" aria-labelledby="registration-tab-directory" tabIndex={0} hidden={activeTab !== 'directory'}>
-      {activeTab === 'directory' && <div className="card ciit-data-card"><div className="card-header"><div><h2 className="h6 mb-1">Student Directory</h2><span className="small text-muted">{studentsLoading ? 'Loading students…' : `${visibleStudents.length} of ${students.length} students`}</span></div><div className="ciit-table-search"><i className="bi bi-search" /><input aria-label="Search student directory" className="form-control" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code, mobile or email..." /></div></div>
-      <div className="table-responsive"><table className="table table-hover align-middle ciit-professional-table mb-0"><thead><tr><th>#</th><th>Student</th><th>Code</th><th>Mobile</th><th>Email</th><th>Qualification</th><th>Branch</th><th className="text-end">Actions</th></tr></thead><tbody>
-        {studentsLoading ? <tr><td colSpan={8} className="ciit-table-state">Loading students...</td></tr> : studentPage.length ? studentPage.map((s, i) => <tr key={s.studentId}><td>{studentPagination.firstRow + i}</td><td><div className="ciit-student-cell"><div><strong>{s.studentName} {s.lastName}</strong><small>Student ID: {s.studentId}</small></div></div></td><td>{show(s.studentCode)}</td><td>{show(s.mobileNumber)}</td><td>{show(s.emailAddress)}</td><td>{show(s.qualification)}</td><td>{show(s.branchName)}</td><td><RowActionsMenu label={`Actions for ${s.studentName} ${s.lastName ?? ''}`} actions={[
-              { label: 'View student', onSelect: () => { setSelectedStudent(s); setModal('details'); } },
-              { label: 'Register course', onSelect: () => openForm('existing', s.studentId) },
-            ]} /></td></tr>) : <tr><td colSpan={8} className="ciit-table-state">No student records found.</td></tr>}
-      </tbody></table></div>
+    <div className="card ciit-data-card">
+      <div className="card-header">
+        <div>
+          <h2 className="h6 mb-1">Student Records</h2>
+          <span className="small text-muted">{studentsLoading ? 'Loading students…' : `${visibleStudents.length} of ${students.length} students`}</span>
+        </div>
+        <div className="ciit-table-search">
+          <i className="bi bi-search" aria-hidden="true" />
+          <input aria-label="Search student records" className="form-control" value={search}
+            onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code, mobile or email..." />
+        </div>
+      </div>
+      <div className="table-responsive">
+        <table className="table table-hover align-middle ciit-professional-table ciit-student-records-table mb-0">
+          <thead>
+            <tr><th>#</th><th>Student</th><th>Code</th><th>Mobile</th><th>Email</th><th>Qualification</th><th>Branch</th><th className="text-end">Actions</th></tr>
+          </thead>
+          <tbody>
+            {studentsLoading ? <tr><td colSpan={8} className="ciit-table-state">Loading students...</td></tr> : studentPage.length ? studentPage.map((s, i) => {
+              const detailPath = `/main/student-registration/${s.studentId}`;
+              return (
+                <tr key={s.studentId} className="ciit-student-record-row" onClick={(event) => {
+                  if (!(event.target as Element).closest('a, button, input, select, textarea')) navigate(detailPath);
+                }}>
+                  <td>{studentPagination.firstRow + i}</td>
+                  <td>
+                    <div className="ciit-student-cell">
+                      <div>
+                        <Link className="ciit-student-record-link" to={detailPath}>{s.studentName} {s.lastName}</Link>
+                        <small>Student ID: {s.studentId}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{show(s.studentCode)}</td>
+                  <td>{show(s.mobileNumber)}</td>
+                  <td>{show(s.emailAddress)}</td>
+                  <td>{show(s.qualification)}</td>
+                  <td>{show(s.branchName)}</td>
+                  <td className="text-end">
+                    <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => openForm('existing', s.studentId)}>
+                      Register course
+                    </button>
+                  </td>
+                </tr>
+              );
+            }) : <tr><td colSpan={8} className="ciit-table-state">No student records found.</td></tr>}
+          </tbody>
+        </table>
+      </div>
       {!studentsLoading && <TablePagination {...studentPagination} label="students" />}
-      </div>}
     </div>
-    <div id="course-registration-records" role="tabpanel" aria-labelledby="registration-tab-records" tabIndex={0} hidden={activeTab !== 'records'}>
-      {activeTab === 'records' && <div className="card ciit-data-card"><div className="card-header"><div><h2 className="h6 mb-1">Course Registration Records</h2><span className="small text-muted">{registrationsLoading ? 'Loading registrations…' : `${visibleRegs.length} records`}</span></div><div className="ciit-table-search"><i className="bi bi-search" /><input aria-label="Search course registrations" className="form-control" value={regSearch} onChange={(e) => setRegSearch(e.target.value)} placeholder="Search student, course or registration..." /></div></div><div className="table-responsive"><table className="table table-hover align-middle ciit-professional-table mb-0"><thead><tr><th>Registration</th><th>Student</th><th>Course</th><th>Registration Code</th><th>Status</th><th className="text-end">Initial Paid</th></tr></thead><tbody>{registrationsLoading ? <tr><td colSpan={6} className="ciit-table-state">Loading registrations...</td></tr> : registrationPage.length ? registrationPage.map((group) => {
-  const isExpanded = expandedStudentKey === group.key;
-  const totalPaid = group.records.reduce((sum, record) => sum + Number(pick(record, 'paymentAmount', 'payment_Amount') ?? 0), 0);
-  return <Fragment key={group.key}>
-    <tr className="ciit-registration-student-row"><td><button type="button" className="btn btn-sm btn-outline-primary" aria-expanded={isExpanded} aria-label={(isExpanded ? 'Collapse' : 'Expand') + ' registrations for ' + group.studentName + ' ' + group.lastName} onClick={() => setExpandedStudentKey(isExpanded ? null : group.key)}>{isExpanded ? '−' : '+'} {group.records.length}</button></td><td><strong>{group.studentName} {group.lastName}</strong><div className="small text-muted">{group.records.length} course registered</div></td><td>{group.records.length} course{group.records.length === 1 ? '' : 's'}</td><td>—</td><td>—</td><td className="text-end fw-semibold">{money(totalPaid)}</td></tr>
-    {isExpanded && group.records.map((record, index) => <tr className="ciit-registration-detail-row" key={String(pick(record, 'registrationId', 'registration_Id') ?? (group.key + '-' + index))}><td className="ps-4">↳ #{show(pick(record, 'registrationId', 'registration_Id'))}</td><td className="text-muted small">Course detail</td><td>{show(pick(record, 'courseName', 'course_Name'))}</td><td>{show(pick(record, 'registrationCode', 'registration_Code'))}</td><td><span className="badge rounded-pill text-bg-success">{show(pick(record, 'currentStatus', 'current_Status', 'status'))}</span></td><td className="text-end fw-semibold">{money(pick(record, 'paymentAmount', 'payment_Amount'))}</td></tr>)}
-  </Fragment>;
-}) : <tr><td colSpan={6} className="ciit-table-state">No course registrations found.</td></tr>}</tbody></table></div>{!registrationsLoading && <TablePagination {...registrationPagination} label="student registration groups" />}
-      </div>}
-    </div>
-
-    {modal === 'details' && selectedStudent && <Modal title="Student Profile" subtitle={`Student ID: ${selectedStudent.studentId}`} onClose={() => setModal(null)} large={false}><div className="row g-3">{[['Name', `${selectedStudent.studentName} ${selectedStudent.lastName ?? ''}`], ['Student Code', selectedStudent.studentCode], ['Mobile', selectedStudent.mobileNumber], ['Email', selectedStudent.emailAddress], ['Qualification', selectedStudent.qualification], ['Branch', selectedStudent.branchName], ['Gender', selectedStudent.gender], ['Date of Birth', selectedStudent.birthDate ? String(selectedStudent.birthDate).split('T')[0] : ''], ['Parent', selectedStudent.parentName], ['Parent Mobile', selectedStudent.parentNumber], ['WhatsApp', selectedStudent.whatsappNumber], ['Address', selectedStudent.localAddress]].map(([label, value]) => <div className="col-sm-6" key={String(label)}><div className="ciit-detail-field"><small>{String(label)}</small><strong>{show(value)}</strong></div></div>)}</div><div className="text-end mt-4"><button className="btn btn-secondary" onClick={() => setModal(null)}>Close</button></div></Modal>}
 
     </>}
 

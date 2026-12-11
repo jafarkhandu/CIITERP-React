@@ -3,7 +3,6 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from '@/core/auth/ProtectedRoute';
 import { PERMISSIONS, type Permission } from '@/core/services/permissionService';
 import Login from '@/features/account/Login/Login';
-import ComingSoon from '@/features/placeholder/ComingSoon';
 import {
   loadDashboard, loadMainLayout, loadStudentAccount, loadStudentPortal,
   loadReports,
@@ -43,6 +42,7 @@ const EnquiryForm = lazy(() => import('@/features/enquiry/EnquiryForm'));
 const EnquiryFollowup = lazy(() => import('@/features/enquiry/EnquiryFollowup'));
 const FunctionManagement = lazy(loadFunctionManagement);
 const StudentRegistration = lazy(loadStudentRegistration);
+const StudentRegistrationDetails = lazy(() => import('@/features/student/StudentRegistrationDetails'));
 const StudentPayments = lazy(loadStudentPayments);
 const StudentPortal = lazy(loadStudentPortal);
 const StudentAccount = lazy(loadStudentAccount);
@@ -62,7 +62,6 @@ const guarded = (element: ReactElement, guard: Guard = {}) => (
     <Suspense fallback={moduleLoading}>{element}</Suspense>
   </ProtectedRoute>
 );
-const soon = (title: string, phase: 2 | 3 | 4) => <ComingSoon title={title} phase={phase} />;
 
 export default function AppRoutes() {
   return <Suspense fallback={moduleLoading}><Routes>
@@ -95,7 +94,8 @@ export default function AppRoutes() {
       <Route path="function-management" element={guarded(<FunctionManagement />, { permission: PERMISSIONS.FUNCTION_MANAGEMENT_VIEW, roles: ['Admin', 'Super User'] })} />
       <Route path="reports" element={guarded(<Reports />, { permission: PERMISSIONS.REPORTS_VIEW, roles: ['Admin', 'Super User'] })} />
       <Route path="student-registration" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
-      <Route path="student-details/:studentId" element={guarded(soon('Student Details', 3), { roles: ['Accountant', 'Admin', 'Super User'] })} />
+      <Route path="student-registration/:studentId" element={guarded(<StudentRegistrationDetails />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
+      <Route path="student-details/:studentId" element={guarded(<StudentRegistrationDetails />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route path="account/student-registration" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route path="student-registration/add" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route path="student-registration/new" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />

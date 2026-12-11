@@ -1,0 +1,138 @@
+/* Registration module only, including its body-portaled enrollment dialog. */
+.ciit-content .ciit-student-registration,
+.ciit-registration-modal {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.ciit-content .ciit-student-registration :is(h1, h2, h3, h4, h5, h6, th),
+.ciit-registration-modal :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 12px !important;
+  font-weight: 700;
+}
+
+.ciit-content .ciit-student-registration :is(td, strong, small, .small, .form-label, .form-control, .form-select, .btn, .alert, .badge, .ciit-fee-summary span),
+.ciit-registration-modal :is(strong, small, .small, .form-label, .form-control, .form-select, .btn, .alert, .ciit-modal-kicker, .ciit-fee-summary span) {
+  font-size: 11px !important;
+}
+
+.ciit-content .ciit-student-registration .ciit-professional-table th,
+.ciit-content .ciit-student-registration .ciit-professional-table td {
+  padding: 7px 8px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ciit-content .ciit-student-registration .ciit-student-cell {
+  min-width: 0;
+}
+
+.ciit-student-records-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.ciit-student-records-table th:nth-child(1) { width: 4%; }
+.ciit-student-records-table th:nth-child(2) { width: 18%; }
+.ciit-student-records-table th:nth-child(3) { width: 11%; }
+.ciit-student-records-table th:nth-child(4) { width: 12%; }
+.ciit-student-records-table th:nth-child(5) { width: 23%; }
+.ciit-student-records-table th:nth-child(6) { width: 10%; }
+.ciit-student-records-table th:nth-child(7) { width: 10%; }
+.ciit-student-records-table th:nth-child(8) { width: 12%; }
+
+.ciit-student-record-row {
+  cursor: pointer;
+}
+
+.ciit-student-record-link {
+  color: var(--ciit-primary, #2563eb);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ciit-content .ciit-student-registration .ciit-student-records-table .btn {
+  min-height: 28px;
+  padding: 4px 6px;
+  white-space: normal;
+}
+
+.ciit-registration-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.ciit-registration-detail-full {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.ciit-registration-detail-section {
+  min-width: 0;
+}
+
+.ciit-registration-detail-section .card-body {
+  padding: 10px 12px;
+}
+
+.ciit-registration-detail-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.ciit-registration-detail-fields > div {
+  min-width: 0;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--ciit-border);
+}
+
+.ciit-registration-detail-fields dt {
+  color: var(--ciit-text-muted, #64748b);
+  font-weight: 500;
+  font-size: 11px;
+}
+
+.ciit-registration-detail-fields dd {
+  font-size: 11px;
+  font-weight: 600;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.ciit-registration-detail-list {
+  display: grid;
+  gap: 8px;
+  max-height: 380px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.ciit-registration-detail-record {
+  border: 1px solid var(--ciit-border);
+  border-radius: 6px;
+  padding: 8px;
+  min-width: 0;
+}
+
+.ciit-registration-detail-record h3 {
+  margin-bottom: 8px;
+}
+
+.ciit-registration-detail-full .ciit-registration-detail-fields {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+
+@container student-registration (max-width: 650px) {
+  .ciit-registration-details-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ciit-student-records-table {
+    min-width: 640px;
+  }
+}
