@@ -222,3 +222,112 @@ html[data-theme="dark"] .ciit-course-card-view {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* Details-only visual hierarchy; registration forms and directory are unchanged. */
+.ciit-student-detail-page .ciit-student-detail-heading {
+  padding: 14px 16px;
+  border: 1px solid var(--ciit-border);
+  border-left: 3px solid var(--ciit-primary);
+  border-radius: 10px;
+  background: var(--ciit-surface);
+}
+
+.ciit-student-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ciit-student-avatar,
+.ciit-course-card-top > i {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--ciit-primary-hover);
+  color: var(--ciit-primary);
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.ciit-student-detail-page .ciit-student-course-layout {
+  gap: 14px;
+}
+
+.ciit-student-detail-page .ciit-registration-detail-section .card-body {
+  padding: 14px;
+}
+
+.ciit-student-detail-page .ciit-registration-detail-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 8px;
+}
+
+.ciit-student-detail-page .ciit-registration-detail-fields > div {
+  padding: 9px 10px;
+  border: 1px solid var(--ciit-border);
+  border-radius: 7px;
+  background: var(--ciit-surface);
+}
+
+.ciit-student-detail-page .ciit-registration-detail-fields dt {
+  color: var(--ciit-text);
+  opacity: .78;
+}
+
+.ciit-student-detail-page .ciit-course-card-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+
+.ciit-student-detail-page .ciit-course-card {
+  padding: 12px;
+  gap: 8px;
+  border-radius: 9px;
+}
+
+.ciit-student-detail-page .ciit-course-card:hover:not(:disabled),
+.ciit-student-detail-page .ciit-course-card.is-selected {
+  background: var(--ciit-primary-hover);
+  border-color: var(--ciit-primary);
+}
+
+.ciit-course-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.ciit-course-status {
+  border: 1px solid var(--ciit-border);
+  border-radius: 20px;
+  padding: 3px 8px;
+  color: var(--ciit-text);
+  background: var(--ciit-surface);
+}
+
+.ciit-student-detail-page .ciit-course-card-view {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--ciit-border);
+}
+
+.ciit-student-detail-page .ciit-course-section-tabs {
+  background: var(--ciit-surface);
+  border: 1px solid var(--ciit-border);
+  border-radius: 8px;
+  padding: 5px;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.ciit-student-detail-page .ciit-course-section-tabs .btn {
+  flex: 1 1 90px;
+}

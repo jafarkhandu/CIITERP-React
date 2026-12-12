@@ -16,6 +16,7 @@ type StudentData = {
   payments: Source<Row[]>;
   batches: Source<Row[]>;
   assignments: Source<Row[]>;
+  courses: Source<TrainingCourseRecord[]>;
 };
 
 const pick = (row: Row | null, ...keys: string[]): unknown =>
@@ -112,6 +113,32 @@ const courseSections: CourseSection[] = ['Details', 'Payment', 'Batch', 'Exams']
 const courseName = (row: Row) => show(pick(row, 'courseName', 'course_Name', 'course_name'));
 const courseIdOf = (row: Row) => id(row, 'courseId', 'course_Id', 'course_id', 'CourseId');
 
+function feeAmount(value: unknown): number | undefined {
+  if (typeof value !== 'number' && typeof value !== 'string') return undefined;
+  if (typeof value === 'string' && !value.trim()) return undefined;
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? amount : undefined;
+}
+
+function courseFeeFields(registration: Row, courses: TrainingCourseRecord[]): Field[] {
+  const saved = feeAmount(pick(registration, 'actualFees', 'actual_Fees', 'actual_fees', 'feesAmount', 'fees_Amount', 'fees_amount', 'courseFees', 'course_Fees'));
+  const courseId = courseIdOf(registration);
+  const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+  const matches = courses.filter(course => courseId > 0
+    ? course.courseId === courseId
+    : normalize(course.courseName) === normalize(courseName(registration)));
+  const catalog = matches.length === 1 ? feeAmount(matches[0].feesAmount) : undefined;
+  const discount = feeAmount(pick(registration, 'discount', 'Discount'));
+  const final = feeAmount(pick(registration, 'finalFees', 'final_Fees', 'final_fees'));
+  const fields: Field[] = [
+    [saved === undefined ? 'Course Fee (current)' : 'Course Fee', money(saved ?? catalog)],
+    ['Discount', money(discount)],
+    ['Final Fee', money(final ?? (saved !== undefined && discount !== undefined && discount <= saved
+      ? Math.round((saved - discount) * 100) / 100 : undefined))],
+  ];
+  return fields;
+}
+
 function ChangeCoursePanel({ registrations, onClose }: { registrations: Row[]; onClose: () => void }) {
   const [current, setCurrent] = useState('');
   const [target, setTarget] = useState('');
@@ -195,8 +222,9 @@ function Details({ studentId }: { studentId: number }) {
       source<Row[]>(() => studentApi.getPayments(), [], 'payments'),
       source(() => batchApi.getAll(), [] as Row[], 'batches'),
       source(() => batchStudentApi.getAll(), [] as Row[], 'batch assignments'),
-    ]).then(([profile, academic, registrations, payments, batches, assignments]) => {
-      if (active) setData({ profile, academic, registrations, payments, batches, assignments });
+      source(() => courseApi.getAll(true), [] as TrainingCourseRecord[], 'course fees'),
+    ]).then(([profile, academic, registrations, payments, batches, assignments, courses]) => {
+      if (active) setData({ profile, academic, registrations, payments, batches, assignments, courses });
     });
     return () => { active = false; };
   }, [studentId, revision]);
@@ -230,12 +258,15 @@ function Details({ studentId }: { studentId: number }) {
   const batchError = data?.batches.error || data?.assignments.error || registrationError;
 
   return (
-    <section className="container-fluid py-2 ciit-data-page ciit-student-registration">
-      <div className="ciit-page-heading mb-3">
+    <section className="container-fluid py-2 ciit-data-page ciit-student-registration ciit-student-detail-page">
+      <div className="ciit-page-heading ciit-student-detail-heading mb-3">
         <div>
           <Link className="ciit-student-record-link" to="/main/student-registration"><i className="bi bi-arrow-left me-1" aria-hidden="true" />Back to Student Records</Link>
-          <h1 className="mb-0 mt-2">{name || 'Student Details'}</h1>
-          <span className="text-muted">Student ID: {studentId}</span>
+          <div className="ciit-student-identity mt-2">
+            <span className="ciit-student-avatar" aria-hidden="true"><i className="bi bi-person-fill" /></span>
+            <div><h1 className="mb-0">{name || 'Student Details'}</h1>
+          <span className="text-muted">Student ID: {studentId}</span></div>
+          </div>
         </div>
         <button type="button" className="btn btn-outline-primary" disabled={!data} onClick={() => setRevision(value => value + 1)}>
           <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" />Refresh
@@ -292,10 +323,10 @@ function Details({ studentId }: { studentId: number }) {
                         setSelectedCourse(active ? null : registration);
                         setSection('Details');
                       }}>
+                      <span className="ciit-course-card-top"><i className="bi bi-book" aria-hidden="true" /><span className="ciit-course-status">{show(pick(row, 'currentStatus', 'current_Status', 'status'))}</span></span>
                       <strong>{courseName(row)}</strong>
-                      <span>{show(pick(row, 'currentStatus', 'current_Status', 'status'))}</span>
                       <span>{date(pick(row, 'registrationDate', 'registration_Date', 'registration_date'))}</span>
-                      <span className="ciit-course-card-view">{active ? 'Hide details' : 'View course'}</span>
+                      <span className="ciit-course-card-view">{active ? 'Hide details' : 'View course'} <i className={'bi ' + (active ? 'bi-chevron-up' : 'bi-arrow-right')} aria-hidden="true" /></span>
                     </button>
                   );
                 })}
@@ -312,18 +343,17 @@ function Details({ studentId }: { studentId: number }) {
                     onClick={() => setSection(item)}>{item}</button>
                 ))}
               </div>
-              {section === 'Details' && (
+              {section === 'Details' && (<>
+                <Notice message={data.courses.error} />
                 <Fields fields={[
                   ['Course', courseName(selected)],
                   ['Registration Date', date(pick(selected, 'registrationDate', 'registration_Date', 'registration_date'))],
                   ['Status', pick(selected, 'currentStatus', 'current_Status', 'status')],
-                  ['Course Fee', money(pick(selected, 'actualFees', 'actual_Fees', 'feesAmount', 'courseFees'))],
-                  ['Discount', money(pick(selected, 'discount', 'Discount'))],
-                  ['Final Fee', money(pick(selected, 'finalFees', 'final_Fees'))],
+                  ...courseFeeFields(selected, data.courses.data),
                   ...coursePaymentFields(selected, coursePayments, paymentError),
                   ['Remaining Balance', money(pick(selected, 'remainingBalance', 'remaining_Balance'))],
                 ]} />
-              )}
+              </>)}
               {section === 'Payment' && <>
                 <Notice message={paymentError} />
                 <Fields fields={coursePaymentFields(selected, coursePayments, paymentError)} />
