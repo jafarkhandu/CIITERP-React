@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { courseApi, type TrainingCourseRecord } from '@/api/courseApi';
 import { studentApi } from '@/api/studentApi';
 import { batchApi, batchStudentApi } from '@/api/batchApi';
 import { apiErrorMessage } from '@/core/http/errors';
@@ -106,9 +107,73 @@ function Notice({ message }: { message: string }) {
   return message ? <p className="alert alert-warning py-2 mb-2" role="status">{message}</p> : null;
 }
 
+type CourseSection = 'Details' | 'Payment' | 'Batch' | 'Exams';
+const courseSections: CourseSection[] = ['Details', 'Payment', 'Batch', 'Exams'];
+const courseName = (row: Row) => show(pick(row, 'courseName', 'course_Name', 'course_name'));
+const courseIdOf = (row: Row) => id(row, 'courseId', 'course_Id', 'course_id', 'CourseId');
+
+function ChangeCoursePanel({ registrations, onClose }: { registrations: Row[]; onClose: () => void }) {
+  const [current, setCurrent] = useState('');
+  const [target, setTarget] = useState('');
+  const [options, setOptions] = useState<TrainingCourseRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    void courseApi.getAll(true).then(items => {
+      if (active) setOptions(items.filter(item => !item.deletedAt));
+    }).catch((cause: unknown) => {
+      if (active) setError(apiErrorMessage(cause, 'Courses could not be loaded.'));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const selected = registrations.find(row => String(registrationIdOf(row)) === current);
+  const enrolledIds = new Set(registrations.map(courseIdOf));
+  const targets = options.filter(item => !enrolledIds.has(item.courseId));
+  return (
+    <Section title="Change Course">
+      <Notice message={error} />
+      <div className="row g-2 align-items-end">
+        <div className="col-md-6">
+          <label className="form-label" htmlFor="current-enrollment">Current course</label>
+          <select id="current-enrollment" className="form-select" value={current} onChange={event => {
+            setCurrent(event.target.value);
+            setTarget('');
+          }}>
+            <option value="">Select current course</option>
+            {registrations.filter(row => registrationIdOf(row) > 0).map(row => (
+              <option key={registrationIdOf(row)} value={registrationIdOf(row)}>
+                {courseName(row)}{pick(row, 'registrationDate', 'registration_date', 'registration_Date') ? ' · ' + date(pick(row, 'registrationDate', 'registration_date', 'registration_Date')) : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-6">
+          <label className="form-label" htmlFor="replacement-course">New course</label>
+          <select id="replacement-course" className="form-select" value={target} disabled={!selected || loading || !!error} onChange={event => setTarget(event.target.value)}>
+            <option value="">{loading ? 'Loading courses…' : 'Select new course'}</option>
+            {targets.map(item => <option key={item.courseId} value={item.courseId}>{item.courseName}</option>)}
+          </select>
+        </div>
+      </div>
+      <p className="alert alert-warning mt-2 mb-2 py-1" role="status">Course replacement is not available until backend support is confirmed. Existing enrollments and payments will not be changed.</p>
+      <div className="d-flex justify-content-end gap-2">
+        <button type="button" className="btn btn-outline-secondary" onClick={onClose}>Close</button>
+        <button type="button" className="btn btn-primary" disabled>Change Course</button>
+      </div>
+    </Section>
+  );
+}
+
 function Details({ studentId }: { studentId: number }) {
   const [data, setData] = useState<StudentData | null>(null);
   const [revision, setRevision] = useState(0);
+  const [selectedCourse, setSelectedCourse] = useState<number | null>(null);
+  const [section, setSection] = useState<CourseSection>('Details');
+  const [params, setParams] = useSearchParams();
 
   useEffect(() => {
     let active = true;
@@ -149,15 +214,17 @@ function Details({ studentId }: { studentId: number }) {
     return (!owner || owner === studentId) &&
       (registrationIds.has(registration) || (!registration && owner === studentId));
   });
+  const selected = registrations.find(row => registrationIdOf(row) === selectedCourse && registrationIdOf(row) > 0);
+  const coursePayments = selected ? payments.filter(row => registrationIdOf(row) === registrationIdOf(selected)) : [];
   const assignmentIds = new Set((data?.assignments.data ?? []).filter(row => {
     const owner = studentIdOf(row);
-    return (!owner || owner === studentId) && registrationIds.has(registrationIdOf(row)) &&
+    return !!selected && (!owner || owner === studentId) &&
+      registrationIdOf(row) === registrationIdOf(selected) &&
       !pick(row, 'isDeleted', 'is_deleted', 'deletedAt', 'deleted_at') &&
       pick(row, 'isActive', 'is_active') !== false;
   }).map(batchIdOf).filter(value => value > 0));
   const batches = (data?.batches.data ?? []).filter(row => assignmentIds.has(batchIdOf(row)));
   const qualifications = rows(pick(academic ?? null, 'qualifications', 'Qualifications'));
-  const aadhaar = String(field('aadharCardNumber', 'aadhaarCardNumber', 'aadhar_card_number') ?? '');
   const registrationError = data?.registrations.error ?? '';
   const paymentError = data?.payments.error || registrationError;
   const batchError = data?.batches.error || data?.assignments.error || registrationError;
@@ -175,8 +242,8 @@ function Details({ studentId }: { studentId: number }) {
         </button>
       </div>
       {!data ? <div className="card ciit-data-card card-body" role="status">Loading student details…</div> : (
-        <div className="ciit-registration-details-grid">
-          <Section title="Personal & Contact Details">
+        <div className="ciit-student-course-layout">
+          <Section title="Student Profile">
             <Notice message={data.profile.error || data.academic.error} />
             <Fields fields={[
               ['Name', name], ['Student Code', field('studentCode', 'student_Code', 'student_code')],
@@ -185,11 +252,8 @@ function Details({ studentId }: { studentId: number }) {
               ['WhatsApp', field('whatsappNumber', 'whatsapp_Number', 'whatsapp_number')], ['Branch', field('branchName', 'branch_Name', 'branch_name')],
               ['Parent Name', field('parentName', 'parent_Name', 'parent_name')], ['Parent Mobile', field('parentNumber', 'parent_Number', 'parent_number')],
               ['Local Address', field('localAddress', 'local_Address', 'local_address')], ['Permanent Address', field('permanentAddress', 'permanent_Address', 'permanent_address')],
-              ['Aadhaar (last 4 digits)', /^\d{12}$/.test(aadhaar) ? '•••• •••• ' + aadhaar.slice(-4) : '—'],
             ]} />
-          </Section>
-          <Section title="Academic Details">
-            <Notice message={data.academic.error} />
+            <h3 className="mt-2 mb-2">Academic Details</h3>
             {qualifications.length ? qualifications.map((row, index) => (
               <Fields key={index} fields={[
                 ['Qualification', pick(row, 'qualification', 'qualificationName', 'qualification_Name')],
@@ -204,60 +268,102 @@ function Details({ studentId }: { studentId: number }) {
               ['Medium', field('medium', 'Medium')], ['Percentage', field('percentage', 'Percentage')],
             ]} />}
           </Section>
-          <div className="ciit-registration-detail-full">
-            <Section title="Course Registrations">
-              <Notice message={registrationError} />
-              {registrations.length ? <div className="ciit-registration-detail-list">
-                {registrations.map((row, index) => (
-                  <article key={registrationIdOf(row) || index} className="ciit-registration-detail-record">
-                    <h3>{show(pick(row, 'courseName', 'course_Name', 'course_name'))}</h3>
+          {params.get('changeCourse') === '1' && (
+            <ChangeCoursePanel registrations={registrations} onClose={() => setParams(previous => {
+              const next = new URLSearchParams(previous);
+              next.delete('changeCourse');
+              return next;
+            }, { replace: true })} />
+          )}
+
+          <Section title="Courses">
+            <Notice message={registrationError} />
+            {registrations.length ? (
+              <div className="ciit-course-card-grid">
+                {registrations.map((row, index) => {
+                  const registration = registrationIdOf(row);
+                  const active = registration > 0 && selectedCourse === registration;
+                  return (
+                    <button key={registration || index} type="button"
+                      className={'ciit-course-card' + (active ? ' is-selected' : '')}
+                      disabled={registration <= 0}
+                      aria-expanded={active}
+                      onClick={() => {
+                        setSelectedCourse(active ? null : registration);
+                        setSection('Details');
+                      }}>
+                      <strong>{courseName(row)}</strong>
+                      <span>{show(pick(row, 'currentStatus', 'current_Status', 'status'))}</span>
+                      <span>{date(pick(row, 'registrationDate', 'registration_Date', 'registration_date'))}</span>
+                      <span className="ciit-course-card-view">{active ? 'Hide details' : 'View course'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : !registrationError && <p className="text-muted mb-0">No course registrations found.</p>}
+          </Section>
+
+          {selected && (
+            <Section title={courseName(selected)}>
+              <div className="ciit-course-section-tabs" role="group" aria-label="Course information">
+                {courseSections.map(item => (
+                  <button key={item} type="button" aria-pressed={section === item}
+                    className={'btn btn-sm ' + (section === item ? 'btn-primary' : 'btn-outline-primary')}
+                    onClick={() => setSection(item)}>{item}</button>
+                ))}
+              </div>
+              {section === 'Details' && (
+                <Fields fields={[
+                  ['Course', courseName(selected)],
+                  ['Registration Date', date(pick(selected, 'registrationDate', 'registration_Date', 'registration_date'))],
+                  ['Status', pick(selected, 'currentStatus', 'current_Status', 'status')],
+                  ['Course Fee', money(pick(selected, 'actualFees', 'actual_Fees', 'feesAmount', 'courseFees'))],
+                  ['Discount', money(pick(selected, 'discount', 'Discount'))],
+                  ['Final Fee', money(pick(selected, 'finalFees', 'final_Fees'))],
+                  ...coursePaymentFields(selected, coursePayments, paymentError),
+                  ['Remaining Balance', money(pick(selected, 'remainingBalance', 'remaining_Balance'))],
+                ]} />
+              )}
+              {section === 'Payment' && <>
+                <Notice message={paymentError} />
+                <Fields fields={coursePaymentFields(selected, coursePayments, paymentError)} />
+                {coursePayments.length ? (
+                  <div className="table-responsive mt-2">
+                    <table className="table table-sm align-middle ciit-professional-table mb-0">
+                      <thead><tr><th>Date</th><th>Amount</th><th>Mode</th><th>Description</th></tr></thead>
+                      <tbody>{coursePayments.map((row, index) => (
+                        <tr key={id(row, 'paymentId', 'payment_id', 'payment_Id') || index}>
+                          <td>{date(pick(row, 'paymentDate', 'payment_Date', 'payment_date'))}</td>
+                          <td>{money(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount'))}</td>
+                          <td>{show(pick(row, 'paymentMode', 'payment_Mode', 'payment_mode'))}</td>
+                          <td>{show(pick(row, 'paymentDescription', 'payment_Description', 'payment_description'))}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                ) : !paymentError && <p className="text-muted mt-2 mb-0">No payments found for this course.</p>}
+              </>}
+              {section === 'Batch' && <>
+                <Notice message={batchError || (assignmentIds.size > batches.length ? 'Some assigned batch details are unavailable.' : '')} />
+                {batches.length ? <div className="ciit-registration-detail-list">{batches.map(row => (
+                  <article className="ciit-registration-detail-record" key={batchIdOf(row)}>
+                    <h3>{show(pick(row, 'batchName', 'batch_Name', 'batch_name'))}</h3>
                     <Fields fields={[
-                      ['Registration ID', registrationIdOf(row) || undefined],
-                      ['Registration Code', pick(row, 'registrationCode', 'registration_Code', 'registration_code')],
-                      ['Registration Date', date(pick(row, 'registrationDate', 'registration_Date', 'registration_date'))],
-                      ['Status', pick(row, 'currentStatus', 'current_Status', 'status')],
-                      ['Course Fee', money(pick(row, 'actualFees', 'actual_Fees', 'feesAmount'))],
-                      ['Discount', money(pick(row, 'discount', 'Discount'))],
-                      ['Final Fee', money(pick(row, 'finalFees', 'final_Fees'))],
-                      ...coursePaymentFields(row, payments, paymentError),
-                      ['Remaining Balance', money(pick(row, 'remainingBalance', 'remaining_Balance'))],
+                      ['Topic', pick(row, 'topicName', 'topic_name')],
+                      ['Trainer', pick(row, 'trainerName', 'trainer_name')],
+                      ['Time', pick(row, 'batchTime', 'batch_time')],
+                      ['Start Date', date(pick(row, 'startDate', 'start_date'))],
+                      ['End Date', date(pick(row, 'endDate', 'end_date'))],
                     ]} />
                   </article>
-                ))}
-              </div> : !registrationError && <p className="text-muted mb-0">No course registrations found.</p>}
+                ))}</div> : !batchError && !assignmentIds.size && <p className="text-muted mb-0">No assigned batches for this course.</p>}
+              </>}
+              {section === 'Exams' && (
+                <p className="text-muted mb-0">Exam records are not available from the current APIs.</p>
+              )}
             </Section>
-          </div>
-          <Section title="Assigned Batches">
-            <Notice message={batchError || (assignmentIds.size > batches.length ? 'Some assigned batch details are unavailable.' : '')} />
-            {batches.length ? <div className="ciit-registration-detail-list">{batches.map(row => (
-              <article className="ciit-registration-detail-record" key={batchIdOf(row)}>
-                <h3>{show(pick(row, 'batchName', 'batch_Name', 'batch_name'))}</h3>
-                <Fields fields={[
-                  ['Batch ID', batchIdOf(row)], ['Topic', pick(row, 'topicName', 'topic_name')],
-                  ['Trainer', pick(row, 'trainerName', 'trainer_name')],
-                  ['Time', pick(row, 'batchTime', 'batch_time')],
-                  ['Start Date', date(pick(row, 'startDate', 'start_date'))],
-                  ['End Date', date(pick(row, 'endDate', 'end_date'))],
-                ]} />
-              </article>
-            ))}</div> : !batchError && !assignmentIds.size && <p className="text-muted mb-0">No assigned batches found.</p>}
-          </Section>
-          <Section title="Payment History">
-            <Notice message={paymentError} />
-            {payments.length ? <div className="ciit-registration-detail-list">{payments.map((row, index) => (
-              <article className="ciit-registration-detail-record" key={id(row, 'paymentId', 'payment_id') || index}>
-                <h3>Receipt #{show(pick(row, 'paymentId', 'payment_id'))}</h3>
-                <Fields fields={[
-                  ['Course', pick(row, 'courseName', 'course_name')],
-                  ['Registration ID', registrationIdOf(row) || undefined],
-                  ['Amount', money(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount'))],
-                  ['Date', date(pick(row, 'paymentDate', 'payment_Date', 'payment_date'))],
-                  ['Mode', pick(row, 'paymentMode', 'payment_Mode', 'payment_mode')],
-                  ['Description', pick(row, 'paymentDescription', 'payment_Description', 'payment_description')],
-                ]} />
-              </article>
-            ))}</div> : !paymentError && <p className="text-muted mb-0">No payments found.</p>}
-          </Section>
+          )}
+
         </div>
       )}
     </section>

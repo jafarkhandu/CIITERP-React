@@ -51,6 +51,9 @@ function Modal({ title, subtitle, onClose, children, large = true }: { title: st
 
 export default function StudentRegistration() {
   const [students, setStudents] = useState<StudentRow[]>([]);
+  const [registrationRows, setRegistrationRows] = useState<Row[]>([]);
+  const [registrationRowsLoading, setRegistrationRowsLoading] = useState(true);
+  const [registrationRowsError, setRegistrationRowsError] = useState('');
   const navigate = useNavigate();
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [qualifications, setQualifications] = useState<Qualification[]>([]);
@@ -81,6 +84,8 @@ export default function StudentRegistration() {
   const loadData = useCallback(async () => {
     const revision = ++dataRevision.current;
     setStudentsLoading(true);
+    setRegistrationRowsLoading(true);
+    setRegistrationRowsError('');
     setRecordsError('');
 
     const load = async <T,>(request: Promise<T>, assign: (rows: T) => void, finish: () => void) => {
@@ -98,6 +103,16 @@ export default function StudentRegistration() {
 
     await Promise.all([
       load(studentApi.getStudents(), setStudents, () => setStudentsLoading(false)),
+      studentApi.getRegistrations().then(rows => {
+        if (dataRevision.current === revision) setRegistrationRows(rows);
+      }).catch((cause: unknown) => {
+        if (dataRevision.current === revision) {
+          setRegistrationRows([]);
+          setRegistrationRowsError(apiErrorMessage(cause, 'Course and registration dates could not be loaded.'));
+        }
+      }).finally(() => {
+        if (dataRevision.current === revision) setRegistrationRowsLoading(false);
+      }),
     ]);
   }, []);
 
@@ -132,11 +147,24 @@ export default function StudentRegistration() {
     };
   }, [loadData]);
 
+  const registrationsByStudent = useMemo(() => {
+    const grouped = new Map<number, Row[]>();
+    for (const row of registrationRows) {
+      const owner = Number(pick(row, 'studentId', 'student_id', 'student_Id', 'StudentId'));
+      if (!Number.isSafeInteger(owner) || owner <= 0) continue;
+      const current = grouped.get(owner) ?? [];
+      current.push(row);
+      grouped.set(owner, current);
+    }
+    return grouped;
+  }, [registrationRows]);
+
   const visibleStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return students;
-    return students.filter((s) => [s.studentId, s.studentName, s.lastName, s.studentCode, s.mobileNumber, s.emailAddress, s.qualification, s.branchName].some((v) => String(v ?? '').toLowerCase().includes(q)));
-  }, [students, search]);
+    return students.filter((s) => [s.studentId, s.studentName, s.lastName, s.studentCode, s.mobileNumber, s.emailAddress, s.qualification, s.branchName,
+      ...(registrationsByStudent.get(s.studentId) ?? []).map(row => pick(row, 'courseName', 'course_name', 'course_Name'))].some((v) => String(v ?? '').toLowerCase().includes(q)));
+  }, [students, search, registrationsByStudent]);
   const { pageRows: studentPage, pagination: studentPagination } = useTablePage(visibleStudents, search);
 
   function resetFees() {
@@ -279,43 +307,46 @@ export default function StudentRegistration() {
         <div className="ciit-table-search">
           <i className="bi bi-search" aria-hidden="true" />
           <input aria-label="Search student records" className="form-control" value={search}
-            onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code, mobile or email..." />
+            onChange={(e) => setSearch(e.target.value)} placeholder="Search student, mobile, email or course..." />
         </div>
       </div>
+      {registrationRowsError && <div className="alert alert-warning m-2 py-1" role="status">{registrationRowsError}</div>}
       <div className="table-responsive">
         <table className="table table-hover align-middle ciit-professional-table ciit-student-records-table mb-0">
           <thead>
-            <tr><th>#</th><th>Student</th><th>Code</th><th>Mobile</th><th>Email</th><th>Qualification</th><th>Branch</th><th className="text-end">Actions</th></tr>
+            <tr>
+              <th>#</th><th>Registration Date</th><th>Student Name</th><th>Gender</th>
+              <th>Birth Date</th><th>Mobile Number</th><th>Branch</th><th>Course</th><th>Actions</th>
+            </tr>
           </thead>
           <tbody>
-            {studentsLoading ? <tr><td colSpan={8} className="ciit-table-state">Loading students...</td></tr> : studentPage.length ? studentPage.map((s, i) => {
+            {studentsLoading ? <tr><td colSpan={9} className="ciit-table-state">Loading students...</td></tr> : studentPage.length ? studentPage.map((s, i) => {
               const detailPath = `/main/student-registration/${s.studentId}`;
+              const enrolled = registrationsByStudent.get(s.studentId) ?? [];
+              const dates = enrolled.map(row => String(pick(row, 'registrationDate', 'registration_date', 'registration_Date') ?? '').slice(0, 10))
+                .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value)).sort();
+              const registrationDate = dates[dates.length - 1] ?? pick(s, 'registrationDate', 'registration_date', 'registration_Date');
+              const courseNames = [...new Set(enrolled.map(row => String(pick(row, 'courseName', 'course_name', 'course_Name') ?? '')).filter(Boolean))];
+              const birthDate = String(pick(s, 'birthDate', 'birth_date', 'birth_Date', 'dateOfBirth') ?? '').slice(0, 10);
               return (
                 <tr key={s.studentId} className="ciit-student-record-row" onClick={(event) => {
                   if (!(event.target as Element).closest('a, button, input, select, textarea')) navigate(detailPath);
                 }}>
                   <td>{studentPagination.firstRow + i}</td>
-                  <td>
-                    <div className="ciit-student-cell">
-                      <div>
-                        <Link className="ciit-student-record-link" to={detailPath}>{s.studentName} {s.lastName}</Link>
-                        <small>Student ID: {s.studentId}</small>
-                      </div>
-                    </div>
-                  </td>
-                  <td>{show(s.studentCode)}</td>
+                  <td>{registrationRowsLoading ? '…' : show(String(registrationDate ?? '').slice(0, 10))}</td>
+                  <td><Link className="ciit-student-record-link" to={detailPath}>{s.studentName} {s.lastName}</Link></td>
+                  <td>{show(pick(s, 'gender', 'Gender'))}</td>
+                  <td>{show(birthDate)}</td>
                   <td>{show(s.mobileNumber)}</td>
-                  <td>{show(s.emailAddress)}</td>
-                  <td>{show(s.qualification)}</td>
                   <td>{show(s.branchName)}</td>
-                  <td className="text-end">
-                    <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => openForm('existing', s.studentId)}>
-                      Register course
-                    </button>
-                  </td>
+                  <td>{registrationRowsLoading ? '…' : courseNames.length ? courseNames.join(', ') : '—'}</td>
+                  <td><div className="ciit-student-list-actions">
+                    <Link className="btn btn-sm btn-outline-primary" to={detailPath}>View</Link>
+                    <Link className="btn btn-sm btn-outline-secondary" to={detailPath + '?changeCourse=1'}>Change Course</Link>
+                  </div></td>
                 </tr>
               );
-            }) : <tr><td colSpan={8} className="ciit-table-state">No student records found.</td></tr>}
+            }) : <tr><td colSpan={9} className="ciit-table-state">No student records found.</td></tr>}
           </tbody>
         </table>
       </div>
