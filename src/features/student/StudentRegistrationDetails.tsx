@@ -4,6 +4,7 @@ import { courseApi, type TrainingCourseRecord } from '@/api/courseApi';
 import { studentApi } from '@/api/studentApi';
 import { batchApi, batchStudentApi } from '@/api/batchApi';
 import { apiErrorMessage } from '@/core/http/errors';
+import { calendarInput } from '@/core/validation/editValues';
 import './StudentRegistration.css';
 
 type Row = Record<string, unknown>;
@@ -85,11 +86,28 @@ function coursePaymentFields(registration: Row, payments: Row[], paymentError: s
   return fields;
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, expanded, onToggle, actions }: {
+  title: string;
+  children: ReactNode;
+  expanded?: boolean;
+  onToggle?: () => void;
+  actions?: ReactNode;
+}) {
   return (
-    <section className="card ciit-data-card ciit-registration-detail-section">
-      <div className="card-header"><h2 className="mb-0">{title}</h2></div>
-      <div className="card-body">{children}</div>
+    <section className="ciit-student-form-section">
+      <div className="ciit-student-form-heading">
+        <h2 className="mb-0">
+          {onToggle ? (
+            <button type="button" className="ciit-student-section-toggle"
+              aria-expanded={expanded} onClick={onToggle}>
+              <i className={'bi ' + (expanded ? 'bi-chevron-down' : 'bi-chevron-right')} aria-hidden="true" />
+              {title}
+            </button>
+          ) : title}
+        </h2>
+        {actions && <div className="ciit-student-form-actions">{actions}</div>}
+      </div>
+      {expanded !== false && <div className="ciit-student-form-body">{children}</div>}
     </section>
   );
 }
@@ -108,8 +126,37 @@ function Notice({ message }: { message: string }) {
   return message ? <p className="alert alert-warning py-2 mb-2" role="status">{message}</p> : null;
 }
 
-type CourseSection = 'Details' | 'Payment' | 'Batch' | 'Exams';
-const courseSections: CourseSection[] = ['Details', 'Payment', 'Batch', 'Exams'];
+type ProfileField = {
+  key: string;
+  label: string;
+  aliases: string[];
+  type?: 'date' | 'email' | 'tel';
+  multiline?: boolean;
+};
+
+const profileFields: ProfileField[] = [
+  { key: 'studentName', label: 'First Name', aliases: ['studentName', 'student_Name', 'student_name', 'StudentName', 'name'] },
+  { key: 'lastName', label: 'Last Name', aliases: ['lastName', 'last_Name', 'last_name', 'LastName'] },
+  { key: 'gender', label: 'Gender', aliases: ['gender', 'Gender'] },
+  { key: 'birthDate', label: 'Date of Birth', aliases: ['birthDate', 'birth_Date', 'birth_date', 'BirthDate'], type: 'date' },
+  { key: 'mobileNumber', label: 'Mobile', aliases: ['mobileNumber', 'mobile_Number', 'mobile_number'], type: 'tel' },
+  { key: 'emailAddress', label: 'Email', aliases: ['emailAddress', 'email_Address', 'email_address'], type: 'email' },
+  { key: 'whatsappNumber', label: 'WhatsApp', aliases: ['whatsappNumber', 'whatsapp_Number', 'whatsapp_number'], type: 'tel' },
+  { key: 'parentName', label: 'Parent Name', aliases: ['parentName', 'parent_Name', 'parent_name'] },
+  { key: 'parentNumber', label: 'Parent Mobile', aliases: ['parentNumber', 'parent_Number', 'parent_number'], type: 'tel' },
+  { key: 'localAddress', label: 'Local Address', aliases: ['localAddress', 'local_Address', 'local_address'], multiline: true },
+  { key: 'permanentAddress', label: 'Permanent Address', aliases: ['permanentAddress', 'permanent_Address', 'permanent_address'], multiline: true },
+];
+
+type ProfileDraft = Record<string, string>;
+
+function makeProfileDraft(field: (...keys: string[]) => unknown): ProfileDraft {
+  return Object.fromEntries(profileFields.map(item => {
+    const value = field(...item.aliases);
+    return [item.key, item.type === 'date' ? calendarInput(value) : value == null ? '' : String(value)];
+  }));
+}
+
 const courseName = (row: Row) => show(pick(row, 'courseName', 'course_Name', 'course_name'));
 const courseIdOf = (row: Row) => id(row, 'courseId', 'course_Id', 'course_id', 'CourseId');
 
@@ -199,7 +246,9 @@ function Details({ studentId }: { studentId: number }) {
   const [data, setData] = useState<StudentData | null>(null);
   const [revision, setRevision] = useState(0);
   const [selectedCourse, setSelectedCourse] = useState<number | null>(null);
-  const [section, setSection] = useState<CourseSection>('Details');
+  const [profileOpen, setProfileOpen] = useState(true);
+  const [academicOpen, setAcademicOpen] = useState(false);
+  const [profileDraft, setProfileDraft] = useState<ProfileDraft | null>(null);
   const [params, setParams] = useSearchParams();
 
   useEffect(() => {
@@ -259,39 +308,83 @@ function Details({ studentId }: { studentId: number }) {
 
   return (
     <section className="container-fluid py-2 ciit-data-page ciit-student-registration ciit-student-detail-page">
-      <div className="ciit-page-heading ciit-student-detail-heading mb-3">
+      <div className="ciit-page-heading ciit-student-detail-heading mb-2">
         <div>
-          <Link className="ciit-student-record-link" to="/main/student-registration"><i className="bi bi-arrow-left me-1" aria-hidden="true" />Back to Student Records</Link>
-          <div className="ciit-student-identity mt-2">
-            <span className="ciit-student-avatar" aria-hidden="true"><i className="bi bi-person-fill" /></span>
-            <div><h1 className="mb-0">{name || 'Student Details'}</h1>
-          <span className="text-muted">Student ID: {studentId}</span></div>
-          </div>
+          <Link className="ciit-student-record-link" to="/main/student-registration">← Back to Student Records</Link>
+          <h1 className="mt-1 mb-0">{name || 'Student Details'}</h1>
+          <span className="text-muted">Student ID: {studentId}</span>
         </div>
-        <button type="button" className="btn btn-outline-primary" disabled={!data} onClick={() => setRevision(value => value + 1)}>
-          <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" />Refresh
+        <button type="button" className="btn btn-outline-primary"
+          disabled={!data || profileDraft !== null} onClick={() => setRevision(value => value + 1)}>
+          Refresh
         </button>
       </div>
-      {!data ? <div className="card ciit-data-card card-body" role="status">Loading student details…</div> : (
+      {!data ? <p role="status">Loading student details…</p> : (
         <div className="ciit-student-course-layout">
-          <Section title="Student Profile">
-            <Notice message={data.profile.error || data.academic.error} />
-            <Fields fields={[
-              ['Name', name], ['Student Code', field('studentCode', 'student_Code', 'student_code')],
-              ['Gender', field('gender', 'Gender')], ['Date of Birth', date(field('birthDate', 'birth_Date', 'birth_date'))],
-              ['Mobile', field('mobileNumber', 'mobile_Number', 'mobile_number')], ['Email', field('emailAddress', 'email_Address', 'email_address')],
-              ['WhatsApp', field('whatsappNumber', 'whatsapp_Number', 'whatsapp_number')], ['Branch', field('branchName', 'branch_Name', 'branch_name')],
-              ['Parent Name', field('parentName', 'parent_Name', 'parent_name')], ['Parent Mobile', field('parentNumber', 'parent_Number', 'parent_number')],
-              ['Local Address', field('localAddress', 'local_Address', 'local_address')], ['Permanent Address', field('permanentAddress', 'permanent_Address', 'permanent_address')],
-            ]} />
-            <h3 className="mt-2 mb-2">Academic Details</h3>
-            {qualifications.length ? qualifications.map((row, index) => (
-              <Fields key={index} fields={[
-                ['Qualification', pick(row, 'qualification', 'qualificationName', 'qualification_Name')],
-                ['University / Board', pick(row, 'university', 'University')],
-                ['Passing Year', pick(row, 'passingYear', 'passing_Year', 'passing_year')],
-                ['Medium', pick(row, 'medium', 'Medium')], ['Percentage', pick(row, 'percentage', 'Percentage')],
+          <Section title="Student Profile" expanded={profileOpen}
+            onToggle={() => setProfileOpen(value => !value)}
+            actions={profileDraft ? (
+              <button type="button" className="btn btn-outline-secondary"
+                onClick={() => setProfileDraft(null)}>Cancel</button>
+            ) : (
+              <button type="button" className="btn btn-outline-primary" disabled={!profile}
+                onClick={() => {
+                  setProfileDraft(makeProfileDraft(field));
+                  setProfileOpen(true);
+                }}>Edit</button>
+            )}>
+            <Notice message={data.profile.error} />
+            {profileDraft ? (
+              <div className="ciit-student-inline-form" role="group" aria-label="Edit student profile">
+                {profileFields.map(item => (
+                  <div className="ciit-student-inline-row" key={item.key}>
+                    <label htmlFor={'student-profile-' + item.key}>{item.label}</label>
+                    {item.multiline ? (
+                      <textarea id={'student-profile-' + item.key} className="form-control" rows={2}
+                        value={profileDraft[item.key]}
+                        onChange={event => setProfileDraft(current => current ? {
+                          ...current, [item.key]: event.target.value,
+                        } : current)} />
+                    ) : (
+                      <input id={'student-profile-' + item.key} className="form-control"
+                        type={item.type ?? 'text'} value={profileDraft[item.key]}
+                        onChange={event => setProfileDraft(current => current ? {
+                          ...current, [item.key]: event.target.value,
+                        } : current)} />
+                    )}
+                  </div>
+                ))}
+                <Fields fields={[
+                  ['Student Code', field('studentCode', 'student_Code', 'student_code')],
+                  ['Branch', field('branchName', 'branch_Name', 'branch_name')],
+                ]} />
+                <p id="staff-profile-save-note" className="text-muted my-2" role="status">
+                  Saving is unavailable until the staff profile update API request format is confirmed. Changes are not saved.
+                </p>
+                <button type="button" className="btn btn-primary" disabled aria-describedby="staff-profile-save-note">Save</button>
+              </div>
+            ) : (
+              <Fields fields={[
+                ...profileFields.map((item): Field => [
+                  item.label, item.type === 'date' ? date(field(...item.aliases)) : field(...item.aliases),
+                ]),
+                ['Student Code', field('studentCode', 'student_Code', 'student_code')],
+                ['Branch', field('branchName', 'branch_Name', 'branch_name')],
               ]} />
+            )}
+          </Section>
+          <Section title="Academic Details" expanded={academicOpen}
+            onToggle={() => setAcademicOpen(value => !value)}>
+            <Notice message={data.academic.error} />
+            {qualifications.length ? qualifications.map((row, index) => (
+              <div className="ciit-student-form-record" key={index}>
+                <Fields fields={[
+                  ['Qualification', pick(row, 'qualification', 'qualificationName', 'qualification_Name')],
+                  ['University / Board', pick(row, 'university', 'University')],
+                  ['Passing Year', pick(row, 'passingYear', 'passing_Year', 'passing_year')],
+                  ['Medium', pick(row, 'medium', 'Medium')], ['Percentage', pick(row, 'percentage', 'Percentage')],
+                ]} />
+              </div>
             )) : <Fields fields={[
               ['Qualification', field('qualification', 'qualificationName', 'qualification_Name')],
               ['University / Board', field('university', 'University')],
@@ -310,40 +403,25 @@ function Details({ studentId }: { studentId: number }) {
           <Section title="Courses">
             <Notice message={registrationError} />
             {registrations.length ? (
-              <div className="ciit-course-card-grid">
+              <div className="ciit-student-course-tabs" role="group" aria-label="Select course">
                 {registrations.map((row, index) => {
                   const registration = registrationIdOf(row);
                   const active = registration > 0 && selectedCourse === registration;
                   return (
                     <button key={registration || index} type="button"
-                      className={'ciit-course-card' + (active ? ' is-selected' : '')}
+                      className={'ciit-student-course-tab' + (active ? ' is-selected' : '')}
                       disabled={registration <= 0}
                       aria-expanded={active}
-                      onClick={() => {
-                        setSelectedCourse(active ? null : registration);
-                        setSection('Details');
-                      }}>
-                      <span className="ciit-course-card-top"><i className="bi bi-book" aria-hidden="true" /><span className="ciit-course-status">{show(pick(row, 'currentStatus', 'current_Status', 'status'))}</span></span>
-                      <strong>{courseName(row)}</strong>
-                      <span>{date(pick(row, 'registrationDate', 'registration_Date', 'registration_date'))}</span>
-                      <span className="ciit-course-card-view">{active ? 'Hide details' : 'View course'} <i className={'bi ' + (active ? 'bi-chevron-up' : 'bi-arrow-right')} aria-hidden="true" /></span>
+                      onClick={() => setSelectedCourse(active ? null : registration)}>
+                      {courseName(row)}
                     </button>
                   );
                 })}
               </div>
             ) : !registrationError && <p className="text-muted mb-0">No course registrations found.</p>}
-          </Section>
-
-          {selected && (
-            <Section title={courseName(selected)}>
-              <div className="ciit-course-section-tabs" role="group" aria-label="Course information">
-                {courseSections.map(item => (
-                  <button key={item} type="button" aria-pressed={section === item}
-                    className={'btn btn-sm ' + (section === item ? 'btn-primary' : 'btn-outline-primary')}
-                    onClick={() => setSection(item)}>{item}</button>
-                ))}
-              </div>
-              {section === 'Details' && (<>
+            {selected && (
+              <div className="ciit-student-course-form">
+                <h3>Course Details</h3>
                 <Notice message={data.courses.error} />
                 <Fields fields={[
                   ['Course', courseName(selected)],
@@ -353,46 +431,40 @@ function Details({ studentId }: { studentId: number }) {
                   ...coursePaymentFields(selected, coursePayments, paymentError),
                   ['Remaining Balance', money(pick(selected, 'remainingBalance', 'remaining_Balance'))],
                 ]} />
-              </>)}
-              {section === 'Payment' && <>
+
+                <h3>Payments</h3>
                 <Notice message={paymentError} />
-                <Fields fields={coursePaymentFields(selected, coursePayments, paymentError)} />
-                {coursePayments.length ? (
-                  <div className="table-responsive mt-2">
-                    <table className="table table-sm align-middle ciit-professional-table mb-0">
-                      <thead><tr><th>Date</th><th>Amount</th><th>Mode</th><th>Description</th></tr></thead>
-                      <tbody>{coursePayments.map((row, index) => (
-                        <tr key={id(row, 'paymentId', 'payment_id', 'payment_Id') || index}>
-                          <td>{date(pick(row, 'paymentDate', 'payment_Date', 'payment_date'))}</td>
-                          <td>{money(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount'))}</td>
-                          <td>{show(pick(row, 'paymentMode', 'payment_Mode', 'payment_mode'))}</td>
-                          <td>{show(pick(row, 'paymentDescription', 'payment_Description', 'payment_description'))}</td>
-                        </tr>
-                      ))}</tbody>
-                    </table>
-                  </div>
-                ) : !paymentError && <p className="text-muted mt-2 mb-0">No payments found for this course.</p>}
-              </>}
-              {section === 'Batch' && <>
-                <Notice message={batchError || (assignmentIds.size > batches.length ? 'Some assigned batch details are unavailable.' : '')} />
-                {batches.length ? <div className="ciit-registration-detail-list">{batches.map(row => (
-                  <article className="ciit-registration-detail-record" key={batchIdOf(row)}>
-                    <h3>{show(pick(row, 'batchName', 'batch_Name', 'batch_name'))}</h3>
+                {coursePayments.length ? coursePayments.map((row, index) => (
+                  <div className="ciit-student-form-record" key={id(row, 'paymentId', 'payment_id', 'payment_Id') || index}>
                     <Fields fields={[
+                      ['Date', date(pick(row, 'paymentDate', 'payment_Date', 'payment_date'))],
+                      ['Amount', money(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount'))],
+                      ['Mode', pick(row, 'paymentMode', 'payment_Mode', 'payment_mode')],
+                      ['Description', pick(row, 'paymentDescription', 'payment_Description', 'payment_description')],
+                    ]} />
+                  </div>
+                )) : !paymentError && <p className="text-muted mb-0">No payments found for this course.</p>}
+
+                <h3>Batches</h3>
+                <Notice message={batchError || (assignmentIds.size > batches.length ? 'Some assigned batch details are unavailable.' : '')} />
+                {batches.length ? batches.map(row => (
+                  <div className="ciit-student-form-record" key={batchIdOf(row)}>
+                    <Fields fields={[
+                      ['Batch', pick(row, 'batchName', 'batch_Name', 'batch_name')],
                       ['Topic', pick(row, 'topicName', 'topic_name')],
                       ['Trainer', pick(row, 'trainerName', 'trainer_name')],
                       ['Time', pick(row, 'batchTime', 'batch_time')],
                       ['Start Date', date(pick(row, 'startDate', 'start_date'))],
                       ['End Date', date(pick(row, 'endDate', 'end_date'))],
                     ]} />
-                  </article>
-                ))}</div> : !batchError && !assignmentIds.size && <p className="text-muted mb-0">No assigned batches for this course.</p>}
-              </>}
-              {section === 'Exams' && (
+                  </div>
+                )) : !batchError && !assignmentIds.size && <p className="text-muted mb-0">No assigned batches for this course.</p>}
+
+                <h3>Exams</h3>
                 <p className="text-muted mb-0">Exam records are not available from the current APIs.</p>
-              )}
-            </Section>
-          )}
+              </div>
+            )}
+          </Section>
 
         </div>
       )}
