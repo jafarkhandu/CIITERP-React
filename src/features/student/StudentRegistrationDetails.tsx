@@ -80,9 +80,12 @@ function coursePaymentFields(registration: Row, payments: Row[], paymentError: s
       fields[0] = ['Recorded Registration Payment', money(registration.registrationPaymentAmount)];
     }
   }
-  fields.push(['Total Paid', !paymentError && valid.length === matched.length && matched.length
-    ? money(valid.reduce((sum, row) => sum + Number(amountOf(row)), 0))
-    : money(pick(registration, 'totalPaid', 'total_Paid', 'total_paid'))]);
+  const savedTotal = paymentSummaryAmount(registration, payments, 'totalPaid', 'total_Paid', 'total_paid', 'TotalPaid');
+  fields.push(['Total Paid', money(savedTotal ?? (
+    !paymentError && valid.length === matched.length && matched.length
+      ? valid.reduce((sum, row) => sum + Number(amountOf(row)), 0)
+      : pick(registration, 'totalPaid', 'total_Paid', 'total_paid')
+  ))]);
   return fields;
 }
 
@@ -167,16 +170,41 @@ function feeAmount(value: unknown): number | undefined {
   return Number.isFinite(amount) && amount >= 0 ? amount : undefined;
 }
 
-function courseFeeFields(registration: Row, courses: TrainingCourseRecord[]): Field[] {
-  const saved = feeAmount(pick(registration, 'actualFees', 'actual_Fees', 'actual_fees', 'feesAmount', 'fees_Amount', 'fees_amount', 'courseFees', 'course_Fees'));
+// Payment rows contain registration-level fee summaries, repeated for each
+// receipt. Read a consistent saved value, never sum these summary fields.
+function paymentSummaryAmount(registration: Row, payments: Row[], ...keys: string[]): number | undefined {
+  const registrationId = registrationIdOf(registration);
+  const studentId = studentIdOf(registration);
+  const courseId = courseIdOf(registration);
+  if (!Number.isSafeInteger(registrationId) || registrationId <= 0) return undefined;
+
+  const amounts = new Set<number>();
+  for (const payment of payments) {
+    if (registrationIdOf(payment) !== registrationId) continue;
+    const owner = studentIdOf(payment);
+    const paymentCourse = courseIdOf(payment);
+    if (studentId > 0 && owner > 0 && owner !== studentId) continue;
+    if (courseId > 0 && paymentCourse > 0 && paymentCourse !== courseId) continue;
+
+    const amount = feeAmount(pick(payment, ...keys));
+    if (amount !== undefined) amounts.add(amount);
+  }
+  return amounts.size === 1 ? amounts.values().next().value : undefined;
+}
+
+function courseFeeFields(registration: Row, courses: TrainingCourseRecord[], payments: Row[]): Field[] {
+  const saved = paymentSummaryAmount(registration, payments, 'courseFees', 'course_Fees', 'course_fees', 'CourseFees', 'actualFees', 'actual_Fees')
+    ?? feeAmount(pick(registration, 'actualFees', 'actual_Fees', 'actual_fees', 'feesAmount', 'fees_Amount', 'fees_amount', 'courseFees', 'course_Fees'));
   const courseId = courseIdOf(registration);
   const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
   const matches = courses.filter(course => courseId > 0
     ? course.courseId === courseId
     : normalize(course.courseName) === normalize(courseName(registration)));
   const catalog = matches.length === 1 ? feeAmount(matches[0].feesAmount) : undefined;
-  const discount = feeAmount(pick(registration, 'discount', 'Discount'));
-  const final = feeAmount(pick(registration, 'finalFees', 'final_Fees', 'final_fees'));
+  const discount = paymentSummaryAmount(registration, payments, 'discount', 'Discount')
+    ?? feeAmount(pick(registration, 'discount', 'Discount'));
+  const final = paymentSummaryAmount(registration, payments, 'finalFees', 'final_Fees', 'final_fees', 'FinalFees')
+    ?? feeAmount(pick(registration, 'finalFees', 'final_Fees', 'final_fees'));
   const fields: Field[] = [
     [saved === undefined ? 'Course Fee (current)' : 'Course Fee', money(saved ?? catalog)],
     ['Discount', money(discount)],
@@ -427,9 +455,12 @@ function Details({ studentId }: { studentId: number }) {
                   ['Course', courseName(selected)],
                   ['Registration Date', date(pick(selected, 'registrationDate', 'registration_Date', 'registration_date'))],
                   ['Status', pick(selected, 'currentStatus', 'current_Status', 'status')],
-                  ...courseFeeFields(selected, data.courses.data),
+                  ...courseFeeFields(selected, data.courses.data, coursePayments),
                   ...coursePaymentFields(selected, coursePayments, paymentError),
-                  ['Remaining Balance', money(pick(selected, 'remainingBalance', 'remaining_Balance'))],
+                  ['Remaining Balance', money(
+                    paymentSummaryAmount(selected, coursePayments, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance')
+                    ?? feeAmount(pick(selected, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance'))
+                  )],
                 ]} />
 
                 <h3>Payments</h3>
