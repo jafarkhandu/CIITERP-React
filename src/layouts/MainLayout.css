@@ -989,7 +989,7 @@ html[data-theme="dark"] .ciit-shell-sidebar .ciit-role-trigger.has-active-menu >
 /* Compact staff navigation. The signed-in student portal keeps its own layout. */
 @media (min-width: 992px) {
   .ciit-staff-shell .ciit-shell-main {
-    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-columns: 236px minmax(0, 1fr);
     gap: 12px;
   }
 
@@ -1048,9 +1048,9 @@ html[data-theme="dark"] .ciit-staff-shell .ciit-shell-sidebar {
 .ciit-staff-shell .ciit-shell-sidebar .ciit-role-trigger {
   gap: 7px;
   min-height: 34px;
-  padding: 6px 7px;
+  padding: 6px 8px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.35;
 }
 
@@ -1124,7 +1124,7 @@ html[data-theme="dark"] .ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list
 
 @media (max-width: 991.98px) {
   .ciit-staff-shell .ciit-shell-sidebar {
-    width: min(220px, calc(100vw - 36px));
+    width: min(250px, calc(100vw - 36px));
   }
 
   .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar .ciit-role-trigger {
@@ -1143,5 +1143,56 @@ html[data-theme="dark"] .ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list
 
   .ciit-staff-shell.is-sidebar-collapsed .ciit-menu-active-mark {
     display: none;
+  }
+}
+
+/* Always-visible staff navigation groups. Keep the sidebar independently
+   scrollable and retain the existing collapsed icon rail and mobile drawer. */
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list > .ciit-role-section {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(123, 151, 184, .28);
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-role-section-heading {
+  margin: 0 0 3px;
+  padding: 3px 8px;
+  color: #526984;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+html[data-theme="dark"] .ciit-staff-shell .ciit-shell-sidebar .ciit-role-section-heading {
+  color: #aabed6;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-role-section-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-role-section-links a {
+  min-height: 32px;
+  padding: 5px 8px;
+}
+
+.ciit-staff-shell .ciit-shell-sidebar .ciit-sidebar-list > .ciit-role-section + li:not(.ciit-role-section) {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(123, 151, 184, .28);
+}
+
+@media (min-width: 992px) {
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar .ciit-role-section-heading {
+    display: none;
+  }
+
+  .ciit-staff-shell.is-sidebar-collapsed .ciit-shell-sidebar .ciit-role-section-links a {
+    padding-inline: 4px;
   }
 }
