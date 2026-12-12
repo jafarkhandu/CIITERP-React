@@ -27,7 +27,6 @@ const MENUS: SidebarMenu[] = [
   { label: 'Course Mapping', route: '/main/course-mapping', icon: 'bi-diagram-3-fill', permission: PERMISSIONS.COURSE_VIEW, roles: ['Super User', 'Developer'] },
   { label: 'Student Registration', route: '/main/student-registration', icon: 'bi-mortarboard-fill', roles: ['Accountant', 'Admin', 'Super User'] },
   { label: 'Student Payments', route: '/main/student-payments', icon: 'bi-wallet2', roles: ['Accountant', 'Admin', 'Super User'] },
-  { label: 'Student Portal', route: '/main/student-portal', icon: 'bi-person-vcard', roles: ['Accountant', 'Admin', 'Super User'] },
   { label: 'Manage Batch', route: '/main/batch', icon: 'bi-calendar2-week-fill', roles: ['Super User', 'Admin', 'Group Leader'], permission: PERMISSIONS.GROUP_LEADER_BATCH_VIEW },
   { label: 'My Batches', route: '/main/trainer', icon: 'bi-easel2-fill', roles: ['Trainer', 'Admin', 'Super User'], permission: PERMISSIONS.TRAINER_BATCH_VIEW },
   { label: 'Reports', route: '/main/reports', icon: 'bi-graph-up-arrow', permission: PERMISSIONS.REPORTS_VIEW, roles: ['Admin', 'Super User'] },
@@ -64,9 +63,6 @@ export default function MainLayout() {
     () => (localStorage.getItem('ciit-theme') || localStorage.getItem('theme')) === 'dark',
   );
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [portalStudents, setPortalStudents] = useState<{ studentId: number; name: string }[]>([]);
-  const [portalStudentId, setPortalStudentId] = useState(0);
-  const isStudentPortal = location.pathname === '/main/student-portal';
   const [portalTrainers, setPortalTrainers] = useState<{ employeeId: number; name: string }[]>([]);
   const [portalTrainerId, setPortalTrainerId] = useState(0);
   const isTrainerPortal = location.pathname === '/main/trainer-portal';
@@ -177,7 +173,7 @@ export default function MainLayout() {
     // Existing menu permissions and route guards still control access.
     const groups = [
       { roleId: 'developer', roleName: 'Developer', routes: ['/main/course', '/main/topics', '/main/course-mapping'] },
-      { roleId: 'accountant', roleName: 'Accountant', routes: ['/main/student-registration', '/main/student-payments', '/main/student-portal'] },
+      { roleId: 'accountant', roleName: 'Accountant', routes: ['/main/student-registration', '/main/student-payments'] },
       { roleId: 'groupleader', roleName: 'Group Leader', routes: ['/main/batch', '/main/trainer-portal', '/main/trainer'] },
       { roleId: 'counsellor', roleName: 'Counselor', routes: ['/main/lead', '/main/enquiry'] },
     ];
@@ -275,15 +271,6 @@ export default function MainLayout() {
               <select id="ciit-trainer-selector" aria-label="Select trainer" value={portalTrainerId || ''} onChange={event => setPortalTrainerId(Number(event.target.value))}>
                 <option value="">Select trainer</option>
                 {portalTrainers.map(trainer => <option key={trainer.employeeId} value={trainer.employeeId}>{trainer.name}</option>)}
-              </select>
-            </label>
-          )}
-          {isStudentPortal && (
-            <label className="ciit-portal-topbar-picker">
-              <span>Student</span>
-              <select id="ciit-student-selector" aria-label="Select registered student" value={portalStudentId || ''} onChange={event => setPortalStudentId(Number(event.target.value))}>
-                <option value="">Select student</option>
-                {portalStudents.map(student => <option key={student.studentId} value={student.studentId}>{student.name}</option>)}
               </select>
             </label>
           )}
@@ -481,7 +468,7 @@ export default function MainLayout() {
         <main className="ciit-workspace">
           <div className="ciit-content">
             <div className="ciit-page-transition" key={location.pathname}>
-              <Outlet context={{ portalStudentId, setPortalStudentId, setPortalStudents, portalTrainerId, setPortalTrainerId, setPortalTrainers }} />
+              <Outlet context={{ portalTrainerId, setPortalTrainerId, setPortalTrainers }} />
             </div>
           </div>
         </main>

@@ -4,7 +4,7 @@ import ProtectedRoute from '@/core/auth/ProtectedRoute';
 import { PERMISSIONS, type Permission } from '@/core/services/permissionService';
 import Login from '@/features/account/Login/Login';
 import {
-  loadDashboard, loadMainLayout, loadStudentAccount, loadStudentPortal,
+  loadDashboard, loadMainLayout, loadStudentAccount,
   loadReports,
   loadEmployee,
   loadLead,
@@ -44,7 +44,6 @@ const FunctionManagement = lazy(loadFunctionManagement);
 const StudentRegistration = lazy(loadStudentRegistration);
 const StudentRegistrationDetails = lazy(() => import('@/features/student/StudentRegistrationDetails'));
 const StudentPayments = lazy(loadStudentPayments);
-const StudentPortal = lazy(loadStudentPortal);
 const StudentAccount = lazy(loadStudentAccount);
 const TrainerBatches = lazy(loadTrainerBatches);
 const TrainerPortal = lazy(loadTrainerPortal);
@@ -100,7 +99,7 @@ export default function AppRoutes() {
       <Route path="student-registration/add" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route path="student-registration/new" element={guarded(<StudentRegistration />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route path="student-payments" element={guarded(<StudentPayments />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
-      <Route path="student-portal" element={guarded(<StudentPortal />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
+      <Route path="student-portal" element={guarded(<Navigate to="/main/student-registration" replace />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route path="student-payments/create" element={guarded(<StudentPayments />, { roles: ['Accountant', 'Admin', 'Super User'] })} />
       <Route index element={<Navigate to="dashboard" replace />} />
     </Route>

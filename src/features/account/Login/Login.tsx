@@ -26,7 +26,7 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const requestedPath = (location.state as { from?: unknown } | null)?.from;
-  const postLoginPath = requestedPath === '/main/student-portal' ? requestedPath : '/main/dashboard';
+  const postLoginPath = requestedPath === '/main/student-portal' ? '/main/student-registration' : '/main/dashboard';
   const isStudentPortal = typeof requestedPath === 'string' && /^\/student-portal(?:\/|\?|$)/.test(requestedPath);
   const studentLoginPath = isStudentPortal ? requestedPath : '/student-portal';
 

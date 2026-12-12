@@ -11,11 +11,10 @@ function shareImport<T>(load: () => Promise<T>): () => Promise<T> {
 
 export const loadMainLayout = shareImport(() => import('@/layouts/MainLayout'));
 export const loadDashboard = shareImport(() => import('@/features/dashboard/Dashboard'));
-export const loadStudentPortal = shareImport(() => import('@/features/student/StudentPortal'));
 export const loadStudentAccount = shareImport(() => import('@/features/student/StudentAccount'));
 
 export function preloadStaffHome(path: string) {
-  const loadPage = path === '/main/student-portal' ? loadStudentPortal : loadDashboard;
+  const loadPage = path === '/main/student-registration' ? loadStudentRegistration : loadDashboard;
   void Promise.all([loadMainLayout(), loadPage()]).catch(() => {
     // If preloading fails, let the route loader retry.
   });
@@ -44,7 +43,6 @@ export const loadBatchManagement = shareImport(() => import('@/features/batch/Ba
 
 const workspaceLoaders: Readonly<Record<string, () => Promise<unknown>>> = {
   '/main/dashboard': loadDashboard,
-  '/main/student-portal': loadStudentPortal,
   '/main/reports': loadReports,
   '/main/user': loadEmployee,
   '/main/lead': loadLead,
