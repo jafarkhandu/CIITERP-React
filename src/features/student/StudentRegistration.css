@@ -80,14 +80,14 @@
 
 /* Student detail forms: one label/value per row, no decorative cards. */
 .ciit-student-detail-page .ciit-student-detail-heading {
-  padding: 0 0 8px;
+  padding: 0 0 4px;
   border-bottom: 1px solid var(--ciit-border);
 }
 
 .ciit-student-detail-page .ciit-student-course-layout {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -101,15 +101,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 32px;
-  padding: 3px 0;
+  min-height: 28px;
+  padding: 1px 0;
 }
 
 .ciit-student-detail-page .ciit-student-section-toggle {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 0;
+  padding: 3px 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -118,7 +118,7 @@
 }
 
 .ciit-student-detail-page .ciit-student-form-body {
-  padding: 4px 0 10px;
+  padding: 2px 0 5px;
 }
 
 .ciit-student-detail-page .ciit-registration-detail-fields {
@@ -188,7 +188,7 @@
 
 .ciit-content .ciit-student-detail-page .ciit-student-profile-table th,
 .ciit-content .ciit-student-detail-page .ciit-student-profile-table td {
-  padding: 5px 8px;
+  padding: 2px 7px;
   border: 1px solid var(--ciit-border);
   vertical-align: middle;
   overflow-wrap: anywhere;
@@ -210,8 +210,8 @@
 .ciit-student-detail-page .ciit-profile-value {
   display: flex;
   align-items: center;
-  min-height: 28px;
-  padding: 4px 7px;
+  min-height: 21px;
+  padding: 2px 5px;
   line-height: 1.4;
   font-weight: 500;
   white-space: pre-wrap;
@@ -222,10 +222,10 @@
   width: 100%;
   min-width: 0;
   max-width: none;
-  min-height: 28px;
+  min-height: 24px;
   height: auto;
   margin: 0;
-  padding: 4px 7px;
+  padding: 2px 5px;
   line-height: 1.4;
   border: 1px solid var(--ciit-border);
   border-radius: 4px;
@@ -239,7 +239,7 @@
 }
 
 .ciit-student-detail-page .ciit-student-profile-table .ciit-profile-address {
-  min-height: 42px;
+  min-height: 34px;
   align-items: flex-start;
 }
 
@@ -248,8 +248,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  min-height: 28px;
-  padding: 4px 7px;
+  min-height: 24px;
+  padding: 2px 5px;
 }
 
 .ciit-student-detail-page .ciit-student-gender-option {
@@ -274,7 +274,7 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 @container (max-width: 650px) {
@@ -304,14 +304,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding-bottom: 8px;
+  padding-bottom: 4px;
   border-bottom: 1px solid var(--ciit-border);
 }
 
 .ciit-student-detail-page .ciit-student-course-tab {
   max-width: 100%;
   min-height: 28px;
-  padding: 5px 10px;
+  padding: 4px 8px;
   border: 1px solid var(--ciit-border);
   border-radius: 5px;
   background: var(--ciit-surface);
@@ -346,19 +346,19 @@
 }
 
 .ciit-student-detail-page .ciit-student-course-form > h3 {
-  margin: 12px 0 5px;
-  padding-top: 8px;
+  margin: 6px 0 3px;
+  padding-top: 4px;
   border-top: 1px solid var(--ciit-border);
 }
 
 .ciit-student-detail-page .ciit-student-course-form > h3:first-child {
-  margin-top: 4px;
+  margin-top: 3px;
   border-top: 0;
 }
 
 .ciit-student-detail-page .ciit-student-form-record + .ciit-student-form-record {
-  margin-top: 6px;
-  padding-top: 6px;
+  margin-top: 3px;
+  padding-top: 3px;
   border-top: 1px solid var(--ciit-border);
 }
 
