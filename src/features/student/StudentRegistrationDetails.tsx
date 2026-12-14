@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { courseApi, type TrainingCourseRecord } from '@/api/courseApi';
 import { studentApi } from '@/api/studentApi';
@@ -159,7 +159,7 @@ const pairedProfileFields = new Set([
   'localAddress', 'permanentAddress',
 ]);
 
-// Keep the read-only profile order intact; pair adjacent fields in edit mode.
+// Use the same field order and row pairs in both profile modes.
 const profileEditOrder = [
   'studentName', 'lastName',
   'birthDate',
@@ -172,6 +172,17 @@ const profileEditOrder = [
 const profileEditFields = [...profileFields].sort(
   (a, b) => profileEditOrder.indexOf(a.key) - profileEditOrder.indexOf(b.key),
 );
+
+const profileTableRows = profileEditFields.reduce<ProfileField[][]>((result, item) => {
+  const previous = result[result.length - 1];
+  if (pairedProfileFields.has(item.key) && previous?.length === 1 &&
+      pairedProfileFields.has(previous[0].key)) {
+    previous.push(item);
+  } else {
+    result.push([item]);
+  }
+  return result;
+}, []);
 
 function profileGenderOptions(saved: unknown): string[] {
   const options = ['Male', 'Female', 'Other'];
@@ -393,69 +404,82 @@ function Details({ studentId }: { studentId: number }) {
                 }}>Edit</button>
             )}>
             <Notice message={data.profile.error} />
-            {profileDraft ? (
-              <div className="ciit-student-inline-form" role="group" aria-label="Edit student profile">
-                <div className="ciit-student-profile-edit-grid">
-                  {profileEditFields.map(item => (
-                    <div className={'ciit-student-inline-row' +
-                      (pairedProfileFields.has(item.key) ? ' ciit-student-inline-paired' : '')}
-                      key={item.key}>
-                      {item.key === 'gender' ? (
-                        <>
-                          <span id="student-profile-gender-label" className="ciit-student-inline-label">{item.label}</span>
-                          <div className="ciit-student-gender-options" role="group" aria-labelledby="student-profile-gender-label">
-                            {profileGenderOptions(field(...item.aliases)).map((option, index) => (
-                              <label className="ciit-student-gender-option" key={option}
-                                htmlFor={'student-profile-gender-' + index}>
-                                <input id={'student-profile-gender-' + index} type="checkbox" className="form-check-input"
-                                  checked={profileDraft.gender.trim().toLowerCase() === option.trim().toLowerCase()}
-                                  onChange={event => {
-                                    const value = event.target.checked ? option : '';
-                                    setProfileDraft(current => current ? { ...current, gender: value } : current);
-                                  }} />
-                                {option}
-                              </label>
-                            ))}
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <label htmlFor={'student-profile-' + item.key}>{item.label}</label>
-                          {item.multiline ? (
-                            <textarea id={'student-profile-' + item.key} className="form-control" rows={2}
-                              value={profileDraft[item.key]}
-                              onChange={event => setProfileDraft(current => current ? {
-                                ...current, [item.key]: event.target.value,
-                              } : current)} />
-                          ) : (
-                            <input id={'student-profile-' + item.key} className="form-control"
-                              type={item.type ?? 'text'} value={profileDraft[item.key]}
-                              onChange={event => setProfileDraft(current => current ? {
-                                ...current, [item.key]: event.target.value,
-                              } : current)} />
-                          )}
-                        </>
-                      )}
-                    </div>
+            <div className="ciit-student-profile-table-wrap">
+              <table className="ciit-student-profile-table" aria-label="Student profile">
+                <colgroup>
+                  <col className="ciit-profile-label-col" />
+                  <col className="ciit-profile-value-col" />
+                  <col className="ciit-profile-label-col" />
+                  <col className="ciit-profile-value-col" />
+                </colgroup>
+                <tbody>
+                  {profileTableRows.map(items => (
+                    <tr key={items[0].key}>
+                      {items.map(item => (
+                        <Fragment key={item.key}>
+                          <th id={'student-profile-label-' + item.key} scope="row">
+                            {profileDraft && item.key !== 'gender' ? (
+                              <label htmlFor={'student-profile-' + item.key}>{item.label}</label>
+                            ) : item.label}
+                          </th>
+                          <td headers={'student-profile-label-' + item.key} colSpan={items.length === 1 ? 3 : undefined}>
+                            {!profileDraft ? (
+                              <span className={'ciit-profile-value' + (item.multiline ? ' ciit-profile-address' : '')}>
+                                {item.type === 'date' ? date(field(...item.aliases)) : show(field(...item.aliases))}
+                              </span>
+                            ) : item.key === 'gender' ? (
+                              <div className="ciit-student-gender-options" role="group" aria-labelledby="student-profile-label-gender">
+                                {profileGenderOptions(field(...item.aliases)).map((option, index) => (
+                                  <label className="ciit-student-gender-option" key={option}
+                                    htmlFor={'student-profile-gender-' + index}>
+                                    <input id={'student-profile-gender-' + index} type="checkbox" className="form-check-input"
+                                      checked={profileDraft.gender.trim().toLowerCase() === option.trim().toLowerCase()}
+                                      onChange={event => {
+                                        const value = event.target.checked ? option : '';
+                                        setProfileDraft(current => current ? { ...current, gender: value } : current);
+                                      }} />
+                                    {option}
+                                  </label>
+                                ))}
+                              </div>
+                            ) : item.multiline ? (
+                              <textarea id={'student-profile-' + item.key} className="form-control ciit-profile-address" rows={2}
+                                value={profileDraft[item.key]}
+                                onChange={event => setProfileDraft(current => current ? {
+                                  ...current, [item.key]: event.target.value,
+                                } : current)} />
+                            ) : (
+                              <input id={'student-profile-' + item.key} className="form-control"
+                                type={item.type ?? 'text'} value={profileDraft[item.key]}
+                                onChange={event => setProfileDraft(current => current ? {
+                                  ...current, [item.key]: event.target.value,
+                                } : current)} />
+                            )}
+                          </td>
+                        </Fragment>
+                      ))}
+                    </tr>
                   ))}
-                </div>
-                <Fields fields={[
-                  ['Student Code', field('studentCode', 'student_Code', 'student_code')],
-                  ['Branch', field('branchName', 'branch_Name', 'branch_name')],
-                ]} />
-                <p id="staff-profile-save-note" className="text-muted my-2" role="status">
+                  <tr>
+                    <th id="student-profile-label-code" scope="row">Student Code</th>
+                    <td headers="student-profile-label-code">
+                      <span className="ciit-profile-value">{show(field('studentCode', 'student_Code', 'student_code'))}</span>
+                    </td>
+                    <th id="student-profile-label-branch" scope="row">Branch</th>
+                    <td headers="student-profile-label-branch">
+                      <span className="ciit-profile-value">{show(field('branchName', 'branch_Name', 'branch_name'))}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {profileDraft && (
+              <div className="ciit-profile-save-actions">
+                <p id="staff-profile-save-note" className="text-muted mb-0" role="status">
                   Saving is unavailable until the staff profile update API request format is confirmed. Changes are not saved.
                 </p>
                 <button type="button" className="btn btn-primary" disabled aria-describedby="staff-profile-save-note">Save</button>
               </div>
-            ) : (
-              <Fields fields={[
-                ...profileFields.map((item): Field => [
-                  item.label, item.type === 'date' ? date(field(...item.aliases)) : field(...item.aliases),
-                ]),
-                ['Student Code', field('studentCode', 'student_Code', 'student_code')],
-                ['Branch', field('branchName', 'branch_Name', 'branch_name')],
-              ]} />
             )}
           </Section>
           <Section title="Academic Details" expanded={academicOpen}
