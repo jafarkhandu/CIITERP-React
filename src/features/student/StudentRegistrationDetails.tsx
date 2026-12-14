@@ -1,11 +1,9 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { courseApi, type TrainingCourseRecord } from '@/api/courseApi';
-import { studentApi, type StudentStaffProfilePayload } from '@/api/studentApi';
+import { studentApi } from '@/api/studentApi';
 import { batchApi, batchStudentApi } from '@/api/batchApi';
 import { apiErrorMessage } from '@/core/http/errors';
-import { calendarInput } from '@/core/validation/editValues';
-import { dateOfBirthError } from '@/core/validation/dateOfBirth';
 import './StudentRegistration.css';
 
 type Row = Record<string, unknown>;
@@ -90,12 +88,11 @@ function coursePaymentFields(registration: Row, payments: Row[], paymentError: s
   return fields;
 }
 
-function Section({ title, children, expanded, onToggle, actions }: {
+function Section({ title, children, expanded, onToggle }: {
   title: string;
   children: ReactNode;
   expanded?: boolean;
   onToggle?: () => void;
-  actions?: ReactNode;
 }) {
   return (
     <section className="ciit-student-form-section">
@@ -109,25 +106,24 @@ function Section({ title, children, expanded, onToggle, actions }: {
             </button>
           ) : title}
         </h2>
-        {actions && <div className="ciit-student-form-actions">{actions}</div>}
       </div>
       {expanded !== false && <div className="ciit-student-form-body">{children}</div>}
     </section>
   );
 }
 
-function DetailFieldsTable({ fields, label }: { fields: Field[]; label: string }) {
-  const pairs = fields.filter((_, index) => index % 2 === 0)
-    .map((_, index) => fields.slice(index * 2, index * 2 + 2));
+function DetailFieldsTable({ fields, label, singleColumn = false }: { fields: Field[]; label: string; singleColumn?: boolean }) {
+  const columns = singleColumn ? 1 : 2;
+  const pairs = fields.filter((_, index) => index % columns === 0)
+    .map((_, index) => fields.slice(index * columns, index * columns + columns));
 
   return (
     <div className="ciit-student-profile-table-wrap">
-      <table className="ciit-student-profile-table" aria-label={label}>
+      <table className={'ciit-student-profile-table' + (singleColumn ? ' ciit-detail-single-column' : '')} aria-label={label}>
         <colgroup>
           <col className="ciit-profile-label-col" />
           <col className="ciit-profile-value-col" />
-          <col className="ciit-profile-label-col" />
-          <col className="ciit-profile-value-col" />
+          {!singleColumn && <><col className="ciit-profile-label-col" /><col className="ciit-profile-value-col" /></>}
         </colgroup>
         <tbody>
           {pairs.map(items => (
@@ -135,7 +131,7 @@ function DetailFieldsTable({ fields, label }: { fields: Field[]; label: string }
               {items.map(([label, value]) => (
                 <Fragment key={label}>
                   <th scope="row">{label}</th>
-                  <td colSpan={items.length === 1 ? 3 : undefined}>
+                  <td colSpan={!singleColumn && items.length === 1 ? 3 : undefined}>
                     <span className="ciit-profile-value">{show(value)}</span>
                   </td>
                 </Fragment>
@@ -148,90 +144,74 @@ function DetailFieldsTable({ fields, label }: { fields: Field[]; label: string }
   );
 }
 
+function combinedProfileValue(separator: string, ...values: unknown[]): string {
+  return values.filter(value => typeof value === 'string' || typeof value === 'number')
+    .map(value => String(value).trim()).filter(Boolean).join(separator) || '—';
+}
+
+// Recorded payment IDs are used for stable receipt order even if a date is edited.
+function orderedInstallments(payments: Row[]): Row[] {
+  const paymentId = (row: Row) => id(row, 'paymentId', 'payment_Id', 'payment_id', 'PaymentId');
+  return [...payments].sort((a, b) => {
+    const aId = paymentId(a);
+    const bId = paymentId(b);
+    const aValid = Number.isSafeInteger(aId) && aId > 0;
+    const bValid = Number.isSafeInteger(bId) && bId > 0;
+    if (aValid && bValid) return aId - bId;
+    if (aValid !== bValid) return aValid ? -1 : 1;
+    const aDate = Date.parse(String(pick(a, 'paymentDate', 'payment_Date', 'payment_date') ?? ''));
+    const bDate = Date.parse(String(pick(b, 'paymentDate', 'payment_Date', 'payment_date') ?? ''));
+    return (Number.isFinite(aDate) ? aDate : Infinity) - (Number.isFinite(bDate) ? bDate : Infinity) || 0;
+  });
+}
+
+function installmentStatus(row: Row): { label: string; recorded: boolean } {
+  const amount = feeAmount(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount', 'PaymentAmount'));
+  const paid = pick(row, 'isPaid', 'is_paid', 'is_Paid', 'IsPaid');
+  if (amount === undefined) return { label: 'Unavailable', recorded: false };
+  if (amount === 0) return { label: 'No amount', recorded: false };
+  return { label: paid === true || paid === 1 || paid === '1' || paid === 'true' ? 'Paid' : 'Recorded', recorded: true };
+}
+
+function InstallmentTable({ payments }: { payments: Row[] }) {
+  return (
+    <div className="ciit-installment-table-wrap">
+      <table className="ciit-installment-table" aria-label="Course payment installments">
+        <thead>
+          <tr>
+            <th scope="col">Installment</th>
+            <th scope="col">Payment Date</th>
+            <th scope="col" className="text-end">Amount</th>
+            <th scope="col">Mode</th>
+            <th scope="col">Description</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orderedInstallments(payments).map((row, index) => {
+            const status = installmentStatus(row);
+            return (
+              <tr key={id(row, 'paymentId', 'payment_Id', 'payment_id', 'PaymentId') || 'receipt-' + index}>
+                <th scope="row" className={status.recorded ? 'ciit-installment-recorded' : undefined}>
+                  Installment {index + 1}
+                </th>
+                <td>{date(pick(row, 'paymentDate', 'payment_Date', 'payment_date'))}</td>
+                <td className="text-end">{money(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount', 'PaymentAmount'))}</td>
+                <td>{show(pick(row, 'paymentMode', 'payment_Mode', 'payment_mode'))}</td>
+                <td>{show(pick(row, 'paymentDescription', 'payment_Description', 'payment_description'))}</td>
+                <td className={status.recorded ? 'ciit-installment-recorded' : undefined}>{status.label}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Notice({ message }: { message: string }) {
   return message ? <p className="alert alert-warning py-2 mb-2" role="status">{message}</p> : null;
 }
-
-type ProfileField = {
-  key: string;
-  label: string;
-  aliases: string[];
-  type?: 'date' | 'email' | 'tel';
-  multiline?: boolean;
-};
-
-const profileFields: ProfileField[] = [
-  { key: 'studentName', label: 'First Name', aliases: ['studentName', 'student_Name', 'student_name', 'StudentName', 'name'] },
-  { key: 'lastName', label: 'Last Name', aliases: ['lastName', 'last_Name', 'last_name', 'LastName'] },
-  { key: 'gender', label: 'Gender', aliases: ['gender', 'Gender'] },
-  { key: 'birthDate', label: 'Date of Birth', aliases: ['birthDate', 'birth_Date', 'birth_date', 'BirthDate'], type: 'date' },
-  { key: 'mobileNumber', label: 'Mobile', aliases: ['mobileNumber', 'mobile_Number', 'mobile_number'], type: 'tel' },
-  { key: 'emailAddress', label: 'Email', aliases: ['emailAddress', 'email_Address', 'email_address'], type: 'email' },
-  { key: 'whatsappNumber', label: 'WhatsApp', aliases: ['whatsappNumber', 'whatsapp_Number', 'whatsapp_number'], type: 'tel' },
-  { key: 'parentName', label: 'Parent Name', aliases: ['parentName', 'parent_Name', 'parent_name'] },
-  { key: 'parentNumber', label: 'Parent Mobile', aliases: ['parentNumber', 'parent_Number', 'parent_number'], type: 'tel' },
-  { key: 'localAddress', label: 'Local Address', aliases: ['localAddress', 'local_Address', 'local_address'], multiline: true },
-  { key: 'permanentAddress', label: 'Permanent Address', aliases: ['permanentAddress', 'permanent_Address', 'permanent_address'], multiline: true },
-];
-
-const pairedProfileFields = new Set([
-  'studentName', 'lastName',
-  'mobileNumber', 'whatsappNumber',
-  'emailAddress', 'gender',
-  'parentName', 'parentNumber',
-  'localAddress', 'permanentAddress',
-]);
-
-// Use the same field order and row pairs in both profile modes.
-const profileEditOrder = [
-  'studentName', 'lastName',
-  'birthDate',
-  'mobileNumber', 'whatsappNumber',
-  'emailAddress', 'gender',
-  'parentName', 'parentNumber',
-  'localAddress', 'permanentAddress',
-];
-
-const profileEditFields = [...profileFields].sort(
-  (a, b) => profileEditOrder.indexOf(a.key) - profileEditOrder.indexOf(b.key),
-);
-
-const profileTableRows = profileEditFields.reduce<ProfileField[][]>((result, item) => {
-  const previous = result[result.length - 1];
-  if (pairedProfileFields.has(item.key) && previous?.length === 1 &&
-      pairedProfileFields.has(previous[0].key)) {
-    previous.push(item);
-  } else {
-    result.push([item]);
-  }
-  return result;
-}, []);
-
-function profileGenderOptions(saved: unknown): string[] {
-  const options = ['Male', 'Female', 'Other'];
-  if (typeof saved === 'string' && saved.trim() &&
-      !options.some(option => option.toLowerCase() === saved.trim().toLowerCase())) {
-    options.push(saved);
-  }
-  return options;
-}
-
-type ProfileDraft = Record<string, string>;
-
-function makeProfileDraft(field: (...keys: string[]) => unknown): ProfileDraft {
-  return Object.fromEntries(profileFields.map(item => {
-    const value = field(...item.aliases);
-    return [item.key, item.type === 'date' ? calendarInput(value) : value == null ? '' : String(value)];
-  }));
-}
-
-// The staff DTO does not accept mobile, email, branch or student code.
-const staffEditableKeys = [
-  'studentName', 'lastName', 'gender', 'birthDate', 'whatsappNumber',
-  'parentName', 'parentNumber', 'localAddress', 'permanentAddress',
-] as const;
-type StaffEditableKey = typeof staffEditableKeys[number];
-const staffEditable = new Set<string>(staffEditableKeys);
 
 function readProfileValue(profile: Row | null, academic: Row | null, ...keys: string[]): unknown {
   for (const record of [profile, academic]) {
@@ -243,86 +223,6 @@ function readProfileValue(profile: Row | null, academic: Row | null, ...keys: st
     }
   }
   return undefined;
-}
-
-function staffProfilePayload(
-  profile: Row,
-  academic: Row | null,
-  initial: ProfileDraft,
-  draft: ProfileDraft,
-): { payload: StudentStaffProfilePayload; changed: StaffEditableKey[] } {
-  const read = (...keys: string[]) => readProfileValue(profile, academic, ...keys);
-  const savedDraft = makeProfileDraft(read);
-  const changed = staffEditableKeys.filter(key => draft[key] !== initial[key]);
-  if (!changed.length) throw new Error('No profile changes to save.');
-  if (changed.some(key => savedDraft[key] !== initial[key])) {
-    throw new Error('This profile changed since you started editing. Cancel and refresh before saving.');
-  }
-
-  function existing(label: string, ...keys: string[]): string | null {
-    const value = read(...keys);
-    if (value === null) return null;
-    if (typeof value === 'string' || typeof value === 'number') return String(value);
-    throw new Error('The server did not return the existing ' + label + '. Saving could overwrite it. Refresh or contact support.');
-  }
-
-  function editable(key: StaffEditableKey): string | null {
-    const item = profileFields.find(field => field.key === key);
-    if (!item) throw new Error('Invalid profile field.');
-    return changed.includes(key) ? draft[key].trim() : existing(item.label, ...item.aliases);
-  }
-
-  const studentName = editable('studentName');
-  const gender = editable('gender');
-  const birthDate = changed.includes('birthDate')
-    ? draft.birthDate + 'T00:00:00'
-    : editable('birthDate');
-  if (!studentName?.trim() || !gender?.trim() || !birthDate) {
-    throw new Error('First name, gender and date of birth are required.');
-  }
-  const birthError = dateOfBirthError(calendarInput(birthDate));
-  if (birthError) throw new Error(birthError);
-  for (const key of ['whatsappNumber', 'parentNumber'] as const) {
-    if (changed.includes(key) && draft[key].trim() && !/^\+?[0-9 -]{7,16}$/.test(draft[key].trim())) {
-      throw new Error(key === 'whatsappNumber' ? 'Enter a valid WhatsApp number.' : 'Enter a valid parent mobile number.');
-    }
-  }
-
-  const aadharCardNumber = existing('Aadhaar number', 'aadharCardNumber', 'aadhar_CardNumber',
-    'aadhar_card_number', 'AadharCardNumber', 'aadhaarCardNumber');
-  if (aadharCardNumber && /[*•xX]/.test(aadharCardNumber)) {
-    throw new Error('The server returned a masked Aadhaar number. Saving could overwrite it.');
-  }
-
-  return {
-    changed,
-    payload: {
-      studentName,
-      gender,
-      birthDate,
-      qualification: existing('qualification', 'qualification', 'Qualification', 'qualificationName', 'qualification_Name'),
-      parentName: editable('parentName'),
-      parentNumber: editable('parentNumber'),
-      lastName: editable('lastName'),
-      whatsappNumber: editable('whatsappNumber'),
-      localAddress: editable('localAddress'),
-      permanentAddress: editable('permanentAddress'),
-      aadharCardNumber,
-      aadharCardPhoto: existing('Aadhaar document', 'aadharCardPhoto', 'aadhar_CardPhoto',
-        'aadhar_card_photo', 'AadharCardPhoto', 'aadhaarCardPhoto'),
-    },
-  };
-}
-
-function staffProfileMismatches(saved: Row, payload: StudentStaffProfilePayload, changed: StaffEditableKey[]): string[] {
-  return changed.flatMap(key => {
-    const item = profileFields.find(field => field.key === key);
-    if (!item) return [key];
-    const value = readProfileValue(saved, null, ...item.aliases);
-    const actual = key === 'birthDate' ? calendarInput(value) : String(value ?? '');
-    const expected = key === 'birthDate' ? calendarInput(payload[key]) : String(payload[key] ?? '');
-    return value === undefined || actual !== expected ? [item.label] : [];
-  });
 }
 
 const courseName = (row: Row) => show(pick(row, 'courseName', 'course_Name', 'course_name'));
@@ -379,74 +279,12 @@ function courseFeeFields(registration: Row, courses: TrainingCourseRecord[], pay
   return fields;
 }
 
-function ChangeCoursePanel({ registrations, onClose }: { registrations: Row[]; onClose: () => void }) {
-  const [current, setCurrent] = useState('');
-  const [target, setTarget] = useState('');
-  const [options, setOptions] = useState<TrainingCourseRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    void courseApi.getAll(true).then(items => {
-      if (active) setOptions(items.filter(item => !item.deletedAt));
-    }).catch((cause: unknown) => {
-      if (active) setError(apiErrorMessage(cause, 'Courses could not be loaded.'));
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, []);
-
-  const selected = registrations.find(row => String(registrationIdOf(row)) === current);
-  const enrolledIds = new Set(registrations.map(courseIdOf));
-  const targets = options.filter(item => !enrolledIds.has(item.courseId));
-  return (
-    <Section title="Change Course">
-      <Notice message={error} />
-      <div className="row g-2 align-items-end">
-        <div className="col-md-6">
-          <label className="form-label" htmlFor="current-enrollment">Current course</label>
-          <select id="current-enrollment" className="form-select" value={current} onChange={event => {
-            setCurrent(event.target.value);
-            setTarget('');
-          }}>
-            <option value="">Select current course</option>
-            {registrations.filter(row => registrationIdOf(row) > 0).map(row => (
-              <option key={registrationIdOf(row)} value={registrationIdOf(row)}>
-                {courseName(row)}{pick(row, 'registrationDate', 'registration_date', 'registration_Date') ? ' · ' + date(pick(row, 'registrationDate', 'registration_date', 'registration_Date')) : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="col-md-6">
-          <label className="form-label" htmlFor="replacement-course">New course</label>
-          <select id="replacement-course" className="form-select" value={target} disabled={!selected || loading || !!error} onChange={event => setTarget(event.target.value)}>
-            <option value="">{loading ? 'Loading courses…' : 'Select new course'}</option>
-            {targets.map(item => <option key={item.courseId} value={item.courseId}>{item.courseName}</option>)}
-          </select>
-        </div>
-      </div>
-      <p className="alert alert-warning mt-2 mb-2 py-1" role="status">Course replacement is not available until backend support is confirmed. Existing enrollments and payments will not be changed.</p>
-      <div className="d-flex justify-content-end gap-2">
-        <button type="button" className="btn btn-outline-secondary" onClick={onClose}>Close</button>
-        <button type="button" className="btn btn-primary" disabled>Change Course</button>
-      </div>
-    </Section>
-  );
-}
-
 function Details({ studentId }: { studentId: number }) {
   const [data, setData] = useState<StudentData | null>(null);
   const [revision, setRevision] = useState(0);
   const [selectedCourse, setSelectedCourse] = useState<number | null>(null);
   const [profileOpen, setProfileOpen] = useState(true);
   const [academicOpen, setAcademicOpen] = useState(false);
-  const [profileDraft, setProfileDraft] = useState<ProfileDraft | null>(null);
-  const [initialProfileDraft, setInitialProfileDraft] = useState<ProfileDraft | null>(null);
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileMessage, setProfileMessage] = useState<{ kind: 'success' | 'warning' | 'danger'; text: string } | null>(null);
-  const [params, setParams] = useSearchParams();
-
   useEffect(() => {
     let active = true;
     setData(null);
@@ -503,60 +341,6 @@ function Details({ studentId }: { studentId: number }) {
   const paymentError = data?.payments.error || registrationError;
   const batchError = data?.batches.error || data?.assignments.error || registrationError;
 
-  function cancelProfileEdit() {
-    setProfileDraft(null);
-    setInitialProfileDraft(null);
-    setProfileMessage(null);
-  }
-
-  async function saveProfile() {
-    if (!profileDraft || !initialProfileDraft || !profile || profileSaving) return;
-    setProfileSaving(true);
-    setProfileMessage(null);
-    let acknowledged = false;
-    try {
-      const [current, currentAcademic] = await Promise.all([
-        studentApi.getStudentDetailsById(studentId, true).then(response => verifiedStudent(response, studentId)),
-        studentApi.getRegistrationById(studentId, true).then(response => verifiedStudent(response, studentId)).catch(() => null),
-      ]);
-      let update: ReturnType<typeof staffProfilePayload>;
-      try {
-        update = staffProfilePayload(current, currentAcademic, initialProfileDraft, profileDraft);
-      } catch (error) {
-        // Only local DTO validation errors are shown directly; network errors
-        // still use the shared sanitized API error handler below.
-        setProfileMessage({
-          kind: 'danger',
-          text: error instanceof Error ? error.message : 'Invalid profile details.',
-        });
-        return;
-      }
-      const { payload, changed } = update;
-      await studentApi.updateStudentDetails(studentId, payload);
-      acknowledged = true;
-      const saved = verifiedStudent(await studentApi.getStudentDetailsById(studentId, true), studentId);
-      setData(previous => previous ? { ...previous, profile: { data: saved, error: '' } } : previous);
-      const mismatches = staffProfileMismatches(saved, payload, changed);
-      setProfileDraft(null);
-      setInitialProfileDraft(null);
-      setProfileMessage(mismatches.length ? {
-        kind: 'warning',
-        text: 'Update acknowledged, but these fields were not confirmed: ' + mismatches.join(', ') + '. Check the saved profile.',
-      } : { kind: 'success', text: 'Student profile updated successfully.' });
-    } catch (error) {
-      if (acknowledged) {
-        setProfileDraft(null);
-        setInitialProfileDraft(null);
-        setProfileMessage({ kind: 'warning', text: 'Update acknowledged, but the saved profile could not be verified. Refresh before retrying.' });
-        setRevision(value => value + 1);
-      } else {
-        setProfileMessage({ kind: 'danger', text: apiErrorMessage(error, 'Student profile could not be updated.') });
-      }
-    } finally {
-      setProfileSaving(false);
-    }
-  }
-
   return (
     <section className="container-fluid py-2 ciit-data-page ciit-student-registration ciit-student-detail-page">
       <div className="ciit-page-heading ciit-student-detail-heading mb-2">
@@ -566,182 +350,103 @@ function Details({ studentId }: { studentId: number }) {
           <span className="text-muted">Student ID: {studentId}</span>
         </div>
         <button type="button" className="btn btn-outline-primary"
-          disabled={!data || profileDraft !== null} onClick={() => setRevision(value => value + 1)}>
+          disabled={!data} onClick={() => setRevision(value => value + 1)}>
           Refresh
         </button>
       </div>
       {!data ? <p role="status">Loading student details…</p> : (
         <div className="ciit-student-course-layout">
-          <Section title="Student Profile" expanded={profileOpen}
-            onToggle={() => setProfileOpen(value => !value)}
-            actions={profileDraft ? (
-              <button type="button" className="btn btn-outline-secondary"
-                disabled={profileSaving} onClick={cancelProfileEdit}>Cancel</button>
-            ) : (
-              <button type="button" className="btn btn-outline-primary" disabled={!profile}
-                onClick={() => {
-                  const initial = makeProfileDraft(profileField);
-                  setInitialProfileDraft(initial);
-                  setProfileDraft({ ...initial });
-                  setProfileMessage(null);
-                  setProfileOpen(true);
-                }}>Edit</button>
-            )}>
-            <Notice message={data.profile.error} />
-            {profileMessage && <p className={'alert alert-' + profileMessage.kind + ' py-2 mb-2'} role="status">{profileMessage.text}</p>}
-            <div className="ciit-student-profile-table-wrap">
-              <table className="ciit-student-profile-table" aria-label="Student profile">
-                <colgroup>
-                  <col className="ciit-profile-label-col" />
-                  <col className="ciit-profile-value-col" />
-                  <col className="ciit-profile-label-col" />
-                  <col className="ciit-profile-value-col" />
-                </colgroup>
-                <tbody>
-                  {profileTableRows.map(items => (
-                    <tr key={items[0].key}>
-                      {items.map(item => (
-                        <Fragment key={item.key}>
-                          <th id={'student-profile-label-' + item.key} scope="row">
-                            {profileDraft && staffEditable.has(item.key) && item.key !== 'gender' ? (
-                              <label htmlFor={'student-profile-' + item.key}>{item.label}</label>
-                            ) : item.label}
-                          </th>
-                          <td headers={'student-profile-label-' + item.key} colSpan={items.length === 1 ? 3 : undefined}>
-                            {!profileDraft || !staffEditable.has(item.key) ? (
-                              <span className={'ciit-profile-value' + (item.multiline ? ' ciit-profile-address' : '')}>
-                                {item.type === 'date' ? date(profileField(...item.aliases)) : show(profileField(...item.aliases))}
-                              </span>
-                            ) : item.key === 'gender' ? (
-                              <div className="ciit-student-gender-options" role="group" aria-labelledby="student-profile-label-gender">
-                                {profileGenderOptions(profileField(...item.aliases)).map((option, index) => (
-                                  <label className="ciit-student-gender-option" key={option}
-                                    htmlFor={'student-profile-gender-' + index}>
-                                    <input id={'student-profile-gender-' + index} type="checkbox" className="form-check-input" disabled={profileSaving}
-                                      checked={profileDraft.gender.trim().toLowerCase() === option.trim().toLowerCase()}
-                                      onChange={event => {
-                                        const value = event.target.checked ? option : '';
-                                        setProfileDraft(current => current ? { ...current, gender: value } : current);
-                                      }} />
-                                    {option}
-                                  </label>
-                                ))}
-                              </div>
-                            ) : item.multiline ? (
-                              <textarea id={'student-profile-' + item.key} className="form-control ciit-profile-address" rows={2} disabled={profileSaving}
-                                value={profileDraft[item.key]}
-                                onChange={event => setProfileDraft(current => current ? {
-                                  ...current, [item.key]: event.target.value,
-                                } : current)} />
-                            ) : (
-                              <input id={'student-profile-' + item.key} className="form-control"
-                                type={item.type ?? 'text'} value={profileDraft[item.key]} disabled={profileSaving}
-                                onChange={event => setProfileDraft(current => current ? {
-                                  ...current, [item.key]: event.target.value,
-                                } : current)} />
-                            )}
-                          </td>
-                        </Fragment>
-                      ))}
-                    </tr>
-                  ))}
-                  <tr>
-                    <th id="student-profile-label-code" scope="row">Student Code</th>
-                    <td headers="student-profile-label-code">
-                      <span className="ciit-profile-value">{show(field('studentCode', 'student_Code', 'student_code'))}</span>
-                    </td>
-                    <th id="student-profile-label-branch" scope="row">Branch</th>
-                    <td headers="student-profile-label-branch">
-                      <span className="ciit-profile-value">{show(field('branchName', 'branch_Name', 'branch_name'))}</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            {profileDraft && (
-              <div className="ciit-profile-save-actions">
-                <p className="text-muted mb-0">Mobile, email, student code and branch are read-only.</p>
-                <button type="button" className="btn btn-primary" disabled={profileSaving}
-                  onClick={() => void saveProfile()}>{profileSaving ? 'Saving…' : 'Save'}</button>
-              </div>
-            )}
-          </Section>
-          <Section title="Academic Details" expanded={academicOpen}
-            onToggle={() => setAcademicOpen(value => !value)}>
-            <Notice message={data.academic.error} />
-            {qualifications.length ? qualifications.map((row, index) => (
-              <div className="ciit-student-form-record" key={index}>
-                <DetailFieldsTable label="Academic details" fields={[
-                  ['Qualification', pick(row, 'qualification', 'qualificationName', 'qualification_Name')],
-                  ['University / Board', pick(row, 'university', 'University')],
-                  ['Passing Year', pick(row, 'passingYear', 'passing_Year', 'passing_year')],
-                  ['Medium', pick(row, 'medium', 'Medium')], ['Percentage', pick(row, 'percentage', 'Percentage')],
+          <div className="ciit-student-overview-grid">
+            <div className="ciit-student-overview-column">
+              <Section title="Profile Details" expanded={profileOpen}
+                onToggle={() => setProfileOpen(value => !value)}>
+                <Notice message={data.profile.error} />
+                <DetailFieldsTable label="Student profile" singleColumn fields={[
+                  ['Student Name', combinedProfileValue(' ',
+                    profileField('studentName', 'student_Name', 'student_name', 'StudentName', 'name'),
+                    profileField('lastName', 'last_Name', 'last_name', 'LastName'))],
+                  ['Student Code', field('studentCode', 'student_Code', 'student_code')],
+                  ['Date of Birth', date(profileField('birthDate', 'birth_Date', 'birth_date', 'BirthDate'))],
+                  ['Gender', profileField('gender', 'Gender')],
+                  ['Contact', combinedProfileValue(', ',
+                    profileField('mobileNumber', 'mobile_Number', 'mobile_number'),
+                    profileField('whatsappNumber', 'whatsapp_Number', 'whatsapp_number'))],
+                  ['Email', profileField('emailAddress', 'email_Address', 'email_address')],
+                  ['Parent Info', combinedProfileValue(', ',
+                    profileField('parentName', 'parent_Name', 'parent_name'),
+                    profileField('parentNumber', 'parent_Number', 'parent_number'))],
+                  ['Local Address', profileField('localAddress', 'local_Address', 'local_address')],
+                  ['Permanent Address', profileField('permanentAddress', 'permanent_Address', 'permanent_address')],
+                  ['Branch', field('branchName', 'branch_Name', 'branch_name')],
                 ]} />
-              </div>
-            )) : <DetailFieldsTable label="Academic details" fields={[
-              ['Qualification', field('qualification', 'qualificationName', 'qualification_Name')],
-              ['University / Board', field('university', 'University')],
-              ['Passing Year', field('passingYear', 'passing_Year', 'passing_year')],
-              ['Medium', field('medium', 'Medium')], ['Percentage', field('percentage', 'Percentage')],
-            ]} />}
-          </Section>
-          {params.get('changeCourse') === '1' && (
-            <ChangeCoursePanel registrations={registrations} onClose={() => setParams(previous => {
-              const next = new URLSearchParams(previous);
-              next.delete('changeCourse');
-              return next;
-            }, { replace: true })} />
-          )}
-
-          <Section title="Courses">
-            <Notice message={registrationError} />
-            {registrations.length ? (
-              <div className="ciit-student-course-tabs" role="group" aria-label="Select course">
-                {registrations.map((row, index) => {
-                  const registration = registrationIdOf(row);
-                  const active = registration > 0 && selectedCourse === registration;
-                  return (
-                    <button key={registration || index} type="button"
-                      className={'ciit-student-course-tab' + (active ? ' is-selected' : '')}
-                      disabled={registration <= 0}
-                      aria-expanded={active}
-                      onClick={() => setSelectedCourse(active ? null : registration)}>
-                      {courseName(row)}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : !registrationError && <p className="text-muted mb-0">No course registrations found.</p>}
-            {selected && (
-              <div className="ciit-student-course-form">
-                <h3>Course Details</h3>
-                <Notice message={data.courses.error} />
-                <DetailFieldsTable label="Course details" fields={[
-                  ['Course', courseName(selected)],
-                  ['Registration Date', date(pick(selected, 'registrationDate', 'registration_Date', 'registration_date'))],
-                  ['Status', pick(selected, 'currentStatus', 'current_Status', 'status')],
-                  ...courseFeeFields(selected, data.courses.data, coursePayments),
-                  ...coursePaymentFields(selected, coursePayments, paymentError),
-                  ['Remaining Balance', money(
-                    paymentSummaryAmount(selected, coursePayments, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance')
-                    ?? feeAmount(pick(selected, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance'))
-                  )],
-                ]} />
-
-                <h3>Payments</h3>
-                <Notice message={paymentError} />
-                {coursePayments.length ? coursePayments.map((row, index) => (
-                  <div className="ciit-student-form-record" key={id(row, 'paymentId', 'payment_id', 'payment_Id') || index}>
-                    <DetailFieldsTable label="Payment details" fields={[
-                      ['Date', date(pick(row, 'paymentDate', 'payment_Date', 'payment_date'))],
-                      ['Amount', money(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount'))],
-                      ['Mode', pick(row, 'paymentMode', 'payment_Mode', 'payment_mode')],
-                      ['Description', pick(row, 'paymentDescription', 'payment_Description', 'payment_description')],
+              </Section>
+              <Section title="Academic Details" expanded={academicOpen}
+                onToggle={() => setAcademicOpen(value => !value)}>
+                <Notice message={data.academic.error} />
+                {qualifications.length ? qualifications.map((row, index) => (
+                  <div className="ciit-student-form-record" key={index}>
+                    <DetailFieldsTable label="Academic details" singleColumn fields={[
+                      ['Qualification', pick(row, 'qualification', 'qualificationName', 'qualification_Name')],
+                      ['University / Board', pick(row, 'university', 'University')],
+                      ['Passing Year', pick(row, 'passingYear', 'passing_Year', 'passing_year')],
+                      ['Medium', pick(row, 'medium', 'Medium')], ['Percentage', pick(row, 'percentage', 'Percentage')],
                     ]} />
                   </div>
-                )) : !paymentError && <p className="text-muted mb-0">No payments found for this course.</p>}
-
-                <h3>Batches</h3>
+                )) : <DetailFieldsTable label="Academic details" singleColumn fields={[
+                  ['Qualification', field('qualification', 'qualificationName', 'qualification_Name')],
+                  ['University / Board', field('university', 'University')],
+                  ['Passing Year', field('passingYear', 'passing_Year', 'passing_year')],
+                  ['Medium', field('medium', 'Medium')], ['Percentage', field('percentage', 'Percentage')],
+                ]} />}
+              </Section>
+            </div>
+            <div className="ciit-student-overview-column">
+              <Section title="Course Details">
+                <Notice message={registrationError} />
+                {registrations.length ? (
+                  <div className="ciit-student-course-tabs" role="group" aria-label="Select course">
+                    {registrations.map((row, index) => {
+                      const registration = registrationIdOf(row);
+                      const active = registration > 0 && selectedCourse === registration;
+                      return (
+                        <button key={registration || index} type="button"
+                          className={'ciit-student-course-tab' + (active ? ' is-selected' : '')}
+                          disabled={registration <= 0}
+                          aria-expanded={active}
+                          onClick={() => setSelectedCourse(active ? null : registration)}>
+                          {courseName(row)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : !registrationError && <p className="text-muted mb-0">No course registrations found.</p>}
+                {selected && (
+                  <div className="ciit-student-course-form">
+                    <Notice message={data.courses.error} />
+                    <DetailFieldsTable label="Course details" singleColumn fields={[
+                      ['Course Name', courseName(selected)],
+                      ['Registration Date', date(pick(selected, 'registrationDate', 'registration_Date', 'registration_date'))],
+                      ['Status', pick(selected, 'currentStatus', 'current_Status', 'status')],
+                      ...courseFeeFields(selected, data.courses.data, coursePayments),
+                      ...coursePaymentFields(selected, coursePayments, paymentError),
+                      ['Remaining Balance', money(
+                        paymentSummaryAmount(selected, coursePayments, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance')
+                        ?? feeAmount(pick(selected, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance'))
+                      )],
+                    ]} />
+                  </div>
+                )}
+              </Section>
+            </div>
+          </div>
+          {selected && (
+            <>
+              <Section title="Payment Details">
+                <Notice message={paymentError} />
+                {coursePayments.length ? <InstallmentTable payments={coursePayments} />
+                  : !paymentError && <p className="text-muted mb-0">No payments found for this course.</p>}
+              </Section>
+              <Section title="Batch Details">
                 <Notice message={batchError || (assignmentIds.size > batches.length ? 'Some assigned batch details are unavailable.' : '')} />
                 {batches.length ? batches.map(row => (
                   <div className="ciit-student-form-record" key={batchIdOf(row)}>
@@ -755,13 +460,12 @@ function Details({ studentId }: { studentId: number }) {
                     ]} />
                   </div>
                 )) : !batchError && !assignmentIds.size && <p className="text-muted mb-0">No assigned batches for this course.</p>}
-
-                <h3>Exams</h3>
+              </Section>
+              <Section title="Exams">
                 <p className="text-muted mb-0">Exam records are not available from the current APIs.</p>
-              </div>
-            )}
-          </Section>
-
+              </Section>
+            </>
+          )}
         </div>
       )}
     </section>

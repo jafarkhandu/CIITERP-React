@@ -368,3 +368,94 @@
     gap: 8px;
   }
 }
+
+/* Compact read-only profile and course panels. */
+.ciit-student-detail-page .ciit-student-course-layout {
+  container-type: inline-size;
+  container-name: student-overview;
+}
+
+.ciit-student-detail-page .ciit-student-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.ciit-student-detail-page .ciit-student-overview-column {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ciit-student-detail-page .ciit-student-form-section {
+  border: 1px solid var(--ciit-border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.ciit-student-detail-page .ciit-student-form-heading {
+  padding: 4px 8px;
+  background: var(--ciit-surface);
+  border-bottom: 1px solid var(--ciit-border);
+}
+
+.ciit-student-detail-page .ciit-student-form-body {
+  padding: 6px 8px;
+}
+
+.ciit-student-detail-page .ciit-detail-single-column .ciit-profile-label-col {
+  width: 34%;
+}
+
+.ciit-student-detail-page .ciit-detail-single-column .ciit-profile-value-col {
+  width: 66%;
+}
+
+.ciit-student-detail-page .ciit-installment-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ciit-student-detail-page .ciit-installment-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ciit-text);
+  font-size: 11px;
+}
+
+.ciit-content .ciit-student-detail-page .ciit-installment-table :is(th, td) {
+  padding: 5px 7px;
+  border: 1px solid var(--ciit-border);
+  vertical-align: middle;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 11px !important;
+}
+
+.ciit-student-detail-page .ciit-installment-table thead th {
+  background: var(--ciit-surface);
+}
+
+.ciit-student-detail-page .ciit-installment-table .ciit-installment-recorded {
+  color: #166534;
+  background: #eaf5ec;
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .ciit-student-detail-page .ciit-installment-table .ciit-installment-recorded {
+  color: #a7e5b5;
+  background: #18352d;
+}
+
+@container student-overview (max-width: 820px) {
+  .ciit-student-detail-page .ciit-student-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 991px) {
+  .ciit-student-detail-page .ciit-student-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
