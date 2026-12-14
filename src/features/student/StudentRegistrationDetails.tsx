@@ -184,7 +184,6 @@ function InstallmentTable({ payments }: { payments: Row[] }) {
             <th scope="col" className="text-end">Amount</th>
             <th scope="col">Mode</th>
             <th scope="col">Description</th>
-            <th scope="col">Status</th>
           </tr>
         </thead>
         <tbody>
@@ -199,7 +198,6 @@ function InstallmentTable({ payments }: { payments: Row[] }) {
                 <td className="text-end">{money(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount', 'PaymentAmount'))}</td>
                 <td>{show(pick(row, 'paymentMode', 'payment_Mode', 'payment_mode'))}</td>
                 <td>{show(pick(row, 'paymentDescription', 'payment_Description', 'payment_description'))}</td>
-                <td className={status.recorded ? 'ciit-installment-recorded' : undefined}>{status.label}</td>
               </tr>
             );
           })}
