@@ -116,23 +116,13 @@ function Section({ title, children, expanded, onToggle, actions }: {
   );
 }
 
-function Fields({ fields }: { fields: Field[] }) {
-  return (
-    <dl className="ciit-registration-detail-fields">
-      {fields.map(([label, value]) => (
-        <div key={label}><dt>{label}</dt><dd>{show(value)}</dd></div>
-      ))}
-    </dl>
-  );
-}
-
-function AcademicFields({ fields }: { fields: Field[] }) {
+function DetailFieldsTable({ fields, label }: { fields: Field[]; label: string }) {
   const pairs = fields.filter((_, index) => index % 2 === 0)
     .map((_, index) => fields.slice(index * 2, index * 2 + 2));
 
   return (
     <div className="ciit-student-profile-table-wrap">
-      <table className="ciit-student-profile-table" aria-label="Academic details">
+      <table className="ciit-student-profile-table" aria-label={label}>
         <colgroup>
           <col className="ciit-profile-label-col" />
           <col className="ciit-profile-value-col" />
@@ -681,14 +671,14 @@ function Details({ studentId }: { studentId: number }) {
             <Notice message={data.academic.error} />
             {qualifications.length ? qualifications.map((row, index) => (
               <div className="ciit-student-form-record" key={index}>
-                <AcademicFields fields={[
+                <DetailFieldsTable label="Academic details" fields={[
                   ['Qualification', pick(row, 'qualification', 'qualificationName', 'qualification_Name')],
                   ['University / Board', pick(row, 'university', 'University')],
                   ['Passing Year', pick(row, 'passingYear', 'passing_Year', 'passing_year')],
                   ['Medium', pick(row, 'medium', 'Medium')], ['Percentage', pick(row, 'percentage', 'Percentage')],
                 ]} />
               </div>
-            )) : <AcademicFields fields={[
+            )) : <DetailFieldsTable label="Academic details" fields={[
               ['Qualification', field('qualification', 'qualificationName', 'qualification_Name')],
               ['University / Board', field('university', 'University')],
               ['Passing Year', field('passingYear', 'passing_Year', 'passing_year')],
@@ -726,7 +716,7 @@ function Details({ studentId }: { studentId: number }) {
               <div className="ciit-student-course-form">
                 <h3>Course Details</h3>
                 <Notice message={data.courses.error} />
-                <Fields fields={[
+                <DetailFieldsTable label="Course details" fields={[
                   ['Course', courseName(selected)],
                   ['Registration Date', date(pick(selected, 'registrationDate', 'registration_Date', 'registration_date'))],
                   ['Status', pick(selected, 'currentStatus', 'current_Status', 'status')],
@@ -742,7 +732,7 @@ function Details({ studentId }: { studentId: number }) {
                 <Notice message={paymentError} />
                 {coursePayments.length ? coursePayments.map((row, index) => (
                   <div className="ciit-student-form-record" key={id(row, 'paymentId', 'payment_id', 'payment_Id') || index}>
-                    <Fields fields={[
+                    <DetailFieldsTable label="Payment details" fields={[
                       ['Date', date(pick(row, 'paymentDate', 'payment_Date', 'payment_date'))],
                       ['Amount', money(pick(row, 'paymentAmount', 'payment_Amount', 'payment_amount'))],
                       ['Mode', pick(row, 'paymentMode', 'payment_Mode', 'payment_mode')],
@@ -755,7 +745,7 @@ function Details({ studentId }: { studentId: number }) {
                 <Notice message={batchError || (assignmentIds.size > batches.length ? 'Some assigned batch details are unavailable.' : '')} />
                 {batches.length ? batches.map(row => (
                   <div className="ciit-student-form-record" key={batchIdOf(row)}>
-                    <Fields fields={[
+                    <DetailFieldsTable label="Batch details" fields={[
                       ['Batch', pick(row, 'batchName', 'batch_Name', 'batch_name')],
                       ['Topic', pick(row, 'topicName', 'topic_name')],
                       ['Trainer', pick(row, 'trainerName', 'trainer_name')],
