@@ -151,6 +151,21 @@ const profileFields: ProfileField[] = [
   { key: 'permanentAddress', label: 'Permanent Address', aliases: ['permanentAddress', 'permanent_Address', 'permanent_address'], multiline: true },
 ];
 
+const pairedProfileFields = new Set([
+  'studentName', 'lastName',
+  'parentName', 'parentNumber',
+  'localAddress', 'permanentAddress',
+]);
+
+function profileGenderOptions(saved: unknown): string[] {
+  const options = ['Male', 'Female', 'Other'];
+  if (typeof saved === 'string' && saved.trim() &&
+      !options.some(option => option.toLowerCase() === saved.trim().toLowerCase())) {
+    options.push(saved);
+  }
+  return options;
+}
+
 type ProfileDraft = Record<string, string>;
 
 function makeProfileDraft(field: (...keys: string[]) => unknown): ProfileDraft {
@@ -364,24 +379,50 @@ function Details({ studentId }: { studentId: number }) {
             <Notice message={data.profile.error} />
             {profileDraft ? (
               <div className="ciit-student-inline-form" role="group" aria-label="Edit student profile">
-                {profileFields.map(item => (
-                  <div className="ciit-student-inline-row" key={item.key}>
-                    <label htmlFor={'student-profile-' + item.key}>{item.label}</label>
-                    {item.multiline ? (
-                      <textarea id={'student-profile-' + item.key} className="form-control" rows={2}
-                        value={profileDraft[item.key]}
-                        onChange={event => setProfileDraft(current => current ? {
-                          ...current, [item.key]: event.target.value,
-                        } : current)} />
-                    ) : (
-                      <input id={'student-profile-' + item.key} className="form-control"
-                        type={item.type ?? 'text'} value={profileDraft[item.key]}
-                        onChange={event => setProfileDraft(current => current ? {
-                          ...current, [item.key]: event.target.value,
-                        } : current)} />
-                    )}
-                  </div>
-                ))}
+                <div className="ciit-student-profile-edit-grid">
+                  {profileFields.map(item => (
+                    <div className={'ciit-student-inline-row' +
+                      (pairedProfileFields.has(item.key) ? ' ciit-student-inline-paired' : '')}
+                      key={item.key}>
+                      {item.key === 'gender' ? (
+                        <>
+                          <span id="student-profile-gender-label" className="ciit-student-inline-label">{item.label}</span>
+                          <div className="ciit-student-gender-options" role="group" aria-labelledby="student-profile-gender-label">
+                            {profileGenderOptions(field(...item.aliases)).map((option, index) => (
+                              <label className="ciit-student-gender-option" key={option}
+                                htmlFor={'student-profile-gender-' + index}>
+                                <input id={'student-profile-gender-' + index} type="checkbox" className="form-check-input"
+                                  checked={profileDraft.gender.trim().toLowerCase() === option.trim().toLowerCase()}
+                                  onChange={event => {
+                                    const value = event.target.checked ? option : '';
+                                    setProfileDraft(current => current ? { ...current, gender: value } : current);
+                                  }} />
+                                {option}
+                              </label>
+                            ))}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <label htmlFor={'student-profile-' + item.key}>{item.label}</label>
+                          {item.multiline ? (
+                            <textarea id={'student-profile-' + item.key} className="form-control" rows={2}
+                              value={profileDraft[item.key]}
+                              onChange={event => setProfileDraft(current => current ? {
+                                ...current, [item.key]: event.target.value,
+                              } : current)} />
+                          ) : (
+                            <input id={'student-profile-' + item.key} className="form-control"
+                              type={item.type ?? 'text'} value={profileDraft[item.key]}
+                              onChange={event => setProfileDraft(current => current ? {
+                                ...current, [item.key]: event.target.value,
+                              } : current)} />
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
                 <Fields fields={[
                   ['Student Code', field('studentCode', 'student_Code', 'student_code')],
                   ['Branch', field('branchName', 'branch_Name', 'branch_name')],

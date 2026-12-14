@@ -163,6 +163,72 @@
   border-radius: 4px;
 }
 
+/* Compact paired fields in the inline profile editor only. */
+.ciit-student-detail-page .ciit-student-inline-form {
+  container-type: inline-size;
+}
+
+.ciit-student-detail-page .ciit-student-profile-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  max-width: 960px;
+}
+
+.ciit-student-detail-page .ciit-student-profile-edit-grid > .ciit-student-inline-row {
+  grid-column: 1 / -1;
+}
+
+.ciit-student-detail-page .ciit-student-profile-edit-grid > .ciit-student-inline-paired {
+  grid-column: auto;
+  grid-template-columns: minmax(90px, 30%) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ciit-student-detail-page .ciit-student-inline-paired .form-control {
+  min-width: 0;
+  max-width: none;
+}
+
+.ciit-student-detail-page .ciit-student-inline-label {
+  color: var(--ciit-muted, #64748b);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.ciit-student-detail-page .ciit-student-gender-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 28px;
+}
+
+.ciit-student-detail-page .ciit-student-gender-options .ciit-student-gender-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ciit-text);
+  cursor: pointer;
+}
+
+.ciit-student-detail-page .ciit-student-gender-option .form-check-input {
+  flex-shrink: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+@container (max-width: 600px) {
+  .ciit-student-detail-page .ciit-student-profile-edit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ciit-student-detail-page .ciit-student-profile-edit-grid > .ciit-student-inline-paired {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(85px, 35%) minmax(0, 1fr);
+  }
+}
+
 .ciit-student-detail-page .ciit-student-course-tabs {
   display: flex;
   flex-wrap: wrap;
