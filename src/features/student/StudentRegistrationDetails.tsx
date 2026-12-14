@@ -153,9 +153,25 @@ const profileFields: ProfileField[] = [
 
 const pairedProfileFields = new Set([
   'studentName', 'lastName',
+  'mobileNumber', 'whatsappNumber',
+  'emailAddress', 'gender',
   'parentName', 'parentNumber',
   'localAddress', 'permanentAddress',
 ]);
+
+// Keep the read-only profile order intact; pair adjacent fields in edit mode.
+const profileEditOrder = [
+  'studentName', 'lastName',
+  'birthDate',
+  'mobileNumber', 'whatsappNumber',
+  'emailAddress', 'gender',
+  'parentName', 'parentNumber',
+  'localAddress', 'permanentAddress',
+];
+
+const profileEditFields = [...profileFields].sort(
+  (a, b) => profileEditOrder.indexOf(a.key) - profileEditOrder.indexOf(b.key),
+);
 
 function profileGenderOptions(saved: unknown): string[] {
   const options = ['Male', 'Female', 'Other'];
@@ -380,7 +396,7 @@ function Details({ studentId }: { studentId: number }) {
             {profileDraft ? (
               <div className="ciit-student-inline-form" role="group" aria-label="Edit student profile">
                 <div className="ciit-student-profile-edit-grid">
-                  {profileFields.map(item => (
+                  {profileEditFields.map(item => (
                     <div className={'ciit-student-inline-row' +
                       (pairedProfileFields.has(item.key) ? ' ciit-student-inline-paired' : '')}
                       key={item.key}>
