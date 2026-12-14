@@ -125,6 +125,38 @@ function Fields({ fields }: { fields: Field[] }) {
   );
 }
 
+function AcademicFields({ fields }: { fields: Field[] }) {
+  const pairs = fields.filter((_, index) => index % 2 === 0)
+    .map((_, index) => fields.slice(index * 2, index * 2 + 2));
+
+  return (
+    <div className="ciit-student-profile-table-wrap">
+      <table className="ciit-student-profile-table" aria-label="Academic details">
+        <colgroup>
+          <col className="ciit-profile-label-col" />
+          <col className="ciit-profile-value-col" />
+          <col className="ciit-profile-label-col" />
+          <col className="ciit-profile-value-col" />
+        </colgroup>
+        <tbody>
+          {pairs.map(items => (
+            <tr key={items[0][0]}>
+              {items.map(([label, value]) => (
+                <Fragment key={label}>
+                  <th scope="row">{label}</th>
+                  <td colSpan={items.length === 1 ? 3 : undefined}>
+                    <span className="ciit-profile-value">{show(value)}</span>
+                  </td>
+                </Fragment>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Notice({ message }: { message: string }) {
   return message ? <p className="alert alert-warning py-2 mb-2" role="status">{message}</p> : null;
 }
@@ -487,14 +519,14 @@ function Details({ studentId }: { studentId: number }) {
             <Notice message={data.academic.error} />
             {qualifications.length ? qualifications.map((row, index) => (
               <div className="ciit-student-form-record" key={index}>
-                <Fields fields={[
+                <AcademicFields fields={[
                   ['Qualification', pick(row, 'qualification', 'qualificationName', 'qualification_Name')],
                   ['University / Board', pick(row, 'university', 'University')],
                   ['Passing Year', pick(row, 'passingYear', 'passing_Year', 'passing_year')],
                   ['Medium', pick(row, 'medium', 'Medium')], ['Percentage', pick(row, 'percentage', 'Percentage')],
                 ]} />
               </div>
-            )) : <Fields fields={[
+            )) : <AcademicFields fields={[
               ['Qualification', field('qualification', 'qualificationName', 'qualification_Name')],
               ['University / Board', field('university', 'University')],
               ['Passing Year', field('passingYear', 'passing_Year', 'passing_year')],
