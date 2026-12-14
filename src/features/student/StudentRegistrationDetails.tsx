@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { courseApi, type TrainingCourseRecord } from '@/api/courseApi';
-import { studentApi } from '@/api/studentApi';
+import { studentApi, type StudentStaffProfilePayload } from '@/api/studentApi';
 import { batchApi, batchStudentApi } from '@/api/batchApi';
 import { apiErrorMessage } from '@/core/http/errors';
 import { calendarInput } from '@/core/validation/editValues';
+import { dateOfBirthError } from '@/core/validation/dateOfBirth';
 import './StudentRegistration.css';
 
 type Row = Record<string, unknown>;
@@ -234,6 +235,106 @@ function makeProfileDraft(field: (...keys: string[]) => unknown): ProfileDraft {
   }));
 }
 
+// The staff DTO does not accept mobile, email, branch or student code.
+const staffEditableKeys = [
+  'studentName', 'lastName', 'gender', 'birthDate', 'whatsappNumber',
+  'parentName', 'parentNumber', 'localAddress', 'permanentAddress',
+] as const;
+type StaffEditableKey = typeof staffEditableKeys[number];
+const staffEditable = new Set<string>(staffEditableKeys);
+
+function readProfileValue(profile: Row | null, academic: Row | null, ...keys: string[]): unknown {
+  for (const record of [profile, academic]) {
+    if (!record) continue;
+    for (const key of keys) {
+      if (Object.prototype.hasOwnProperty.call(record, key) && record[key] !== undefined) {
+        return record[key];
+      }
+    }
+  }
+  return undefined;
+}
+
+function staffProfilePayload(
+  profile: Row,
+  academic: Row | null,
+  initial: ProfileDraft,
+  draft: ProfileDraft,
+): { payload: StudentStaffProfilePayload; changed: StaffEditableKey[] } {
+  const read = (...keys: string[]) => readProfileValue(profile, academic, ...keys);
+  const savedDraft = makeProfileDraft(read);
+  const changed = staffEditableKeys.filter(key => draft[key] !== initial[key]);
+  if (!changed.length) throw new Error('No profile changes to save.');
+  if (changed.some(key => savedDraft[key] !== initial[key])) {
+    throw new Error('This profile changed since you started editing. Cancel and refresh before saving.');
+  }
+
+  function existing(label: string, ...keys: string[]): string | null {
+    const value = read(...keys);
+    if (value === null) return null;
+    if (typeof value === 'string' || typeof value === 'number') return String(value);
+    throw new Error('The server did not return the existing ' + label + '. Saving could overwrite it. Refresh or contact support.');
+  }
+
+  function editable(key: StaffEditableKey): string | null {
+    const item = profileFields.find(field => field.key === key);
+    if (!item) throw new Error('Invalid profile field.');
+    return changed.includes(key) ? draft[key].trim() : existing(item.label, ...item.aliases);
+  }
+
+  const studentName = editable('studentName');
+  const gender = editable('gender');
+  const birthDate = changed.includes('birthDate')
+    ? draft.birthDate + 'T00:00:00'
+    : editable('birthDate');
+  if (!studentName?.trim() || !gender?.trim() || !birthDate) {
+    throw new Error('First name, gender and date of birth are required.');
+  }
+  const birthError = dateOfBirthError(calendarInput(birthDate));
+  if (birthError) throw new Error(birthError);
+  for (const key of ['whatsappNumber', 'parentNumber'] as const) {
+    if (changed.includes(key) && draft[key].trim() && !/^\+?[0-9 -]{7,16}$/.test(draft[key].trim())) {
+      throw new Error(key === 'whatsappNumber' ? 'Enter a valid WhatsApp number.' : 'Enter a valid parent mobile number.');
+    }
+  }
+
+  const aadharCardNumber = existing('Aadhaar number', 'aadharCardNumber', 'aadhar_CardNumber',
+    'aadhar_card_number', 'AadharCardNumber', 'aadhaarCardNumber');
+  if (aadharCardNumber && /[*•xX]/.test(aadharCardNumber)) {
+    throw new Error('The server returned a masked Aadhaar number. Saving could overwrite it.');
+  }
+
+  return {
+    changed,
+    payload: {
+      studentName,
+      gender,
+      birthDate,
+      qualification: existing('qualification', 'qualification', 'Qualification', 'qualificationName', 'qualification_Name'),
+      parentName: editable('parentName'),
+      parentNumber: editable('parentNumber'),
+      lastName: editable('lastName'),
+      whatsappNumber: editable('whatsappNumber'),
+      localAddress: editable('localAddress'),
+      permanentAddress: editable('permanentAddress'),
+      aadharCardNumber,
+      aadharCardPhoto: existing('Aadhaar document', 'aadharCardPhoto', 'aadhar_CardPhoto',
+        'aadhar_card_photo', 'AadharCardPhoto', 'aadhaarCardPhoto'),
+    },
+  };
+}
+
+function staffProfileMismatches(saved: Row, payload: StudentStaffProfilePayload, changed: StaffEditableKey[]): string[] {
+  return changed.flatMap(key => {
+    const item = profileFields.find(field => field.key === key);
+    if (!item) return [key];
+    const value = readProfileValue(saved, null, ...item.aliases);
+    const actual = key === 'birthDate' ? calendarInput(value) : String(value ?? '');
+    const expected = key === 'birthDate' ? calendarInput(payload[key]) : String(payload[key] ?? '');
+    return value === undefined || actual !== expected ? [item.label] : [];
+  });
+}
+
 const courseName = (row: Row) => show(pick(row, 'courseName', 'course_Name', 'course_name'));
 const courseIdOf = (row: Row) => id(row, 'courseId', 'course_Id', 'course_id', 'CourseId');
 
@@ -351,6 +452,9 @@ function Details({ studentId }: { studentId: number }) {
   const [profileOpen, setProfileOpen] = useState(true);
   const [academicOpen, setAcademicOpen] = useState(false);
   const [profileDraft, setProfileDraft] = useState<ProfileDraft | null>(null);
+  const [initialProfileDraft, setInitialProfileDraft] = useState<ProfileDraft | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState<{ kind: 'success' | 'warning' | 'danger'; text: string } | null>(null);
   const [params, setParams] = useSearchParams();
 
   useEffect(() => {
@@ -383,6 +487,7 @@ function Details({ studentId }: { studentId: number }) {
   const profile = data?.profile.data;
   const academic = data?.academic.data;
   const field = (...keys: string[]) => pick(profile ?? null, ...keys) ?? pick(academic ?? null, ...keys);
+  const profileField = (...keys: string[]) => readProfileValue(profile ?? null, academic ?? null, ...keys);
   const name = [field('studentName', 'student_Name', 'student_name', 'StudentName', 'name'),
     field('lastName', 'last_Name', 'last_name', 'LastName')].filter(Boolean).join(' ');
   const registrations = data?.registrations.data ?? [];
@@ -408,6 +513,60 @@ function Details({ studentId }: { studentId: number }) {
   const paymentError = data?.payments.error || registrationError;
   const batchError = data?.batches.error || data?.assignments.error || registrationError;
 
+  function cancelProfileEdit() {
+    setProfileDraft(null);
+    setInitialProfileDraft(null);
+    setProfileMessage(null);
+  }
+
+  async function saveProfile() {
+    if (!profileDraft || !initialProfileDraft || !profile || profileSaving) return;
+    setProfileSaving(true);
+    setProfileMessage(null);
+    let acknowledged = false;
+    try {
+      const [current, currentAcademic] = await Promise.all([
+        studentApi.getStudentDetailsById(studentId, true).then(response => verifiedStudent(response, studentId)),
+        studentApi.getRegistrationById(studentId, true).then(response => verifiedStudent(response, studentId)).catch(() => null),
+      ]);
+      let update: ReturnType<typeof staffProfilePayload>;
+      try {
+        update = staffProfilePayload(current, currentAcademic, initialProfileDraft, profileDraft);
+      } catch (error) {
+        // Only local DTO validation errors are shown directly; network errors
+        // still use the shared sanitized API error handler below.
+        setProfileMessage({
+          kind: 'danger',
+          text: error instanceof Error ? error.message : 'Invalid profile details.',
+        });
+        return;
+      }
+      const { payload, changed } = update;
+      await studentApi.updateStudentDetails(studentId, payload);
+      acknowledged = true;
+      const saved = verifiedStudent(await studentApi.getStudentDetailsById(studentId, true), studentId);
+      setData(previous => previous ? { ...previous, profile: { data: saved, error: '' } } : previous);
+      const mismatches = staffProfileMismatches(saved, payload, changed);
+      setProfileDraft(null);
+      setInitialProfileDraft(null);
+      setProfileMessage(mismatches.length ? {
+        kind: 'warning',
+        text: 'Update acknowledged, but these fields were not confirmed: ' + mismatches.join(', ') + '. Check the saved profile.',
+      } : { kind: 'success', text: 'Student profile updated successfully.' });
+    } catch (error) {
+      if (acknowledged) {
+        setProfileDraft(null);
+        setInitialProfileDraft(null);
+        setProfileMessage({ kind: 'warning', text: 'Update acknowledged, but the saved profile could not be verified. Refresh before retrying.' });
+        setRevision(value => value + 1);
+      } else {
+        setProfileMessage({ kind: 'danger', text: apiErrorMessage(error, 'Student profile could not be updated.') });
+      }
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
   return (
     <section className="container-fluid py-2 ciit-data-page ciit-student-registration ciit-student-detail-page">
       <div className="ciit-page-heading ciit-student-detail-heading mb-2">
@@ -427,15 +586,19 @@ function Details({ studentId }: { studentId: number }) {
             onToggle={() => setProfileOpen(value => !value)}
             actions={profileDraft ? (
               <button type="button" className="btn btn-outline-secondary"
-                onClick={() => setProfileDraft(null)}>Cancel</button>
+                disabled={profileSaving} onClick={cancelProfileEdit}>Cancel</button>
             ) : (
               <button type="button" className="btn btn-outline-primary" disabled={!profile}
                 onClick={() => {
-                  setProfileDraft(makeProfileDraft(field));
+                  const initial = makeProfileDraft(profileField);
+                  setInitialProfileDraft(initial);
+                  setProfileDraft({ ...initial });
+                  setProfileMessage(null);
                   setProfileOpen(true);
                 }}>Edit</button>
             )}>
             <Notice message={data.profile.error} />
+            {profileMessage && <p className={'alert alert-' + profileMessage.kind + ' py-2 mb-2'} role="status">{profileMessage.text}</p>}
             <div className="ciit-student-profile-table-wrap">
               <table className="ciit-student-profile-table" aria-label="Student profile">
                 <colgroup>
@@ -450,21 +613,21 @@ function Details({ studentId }: { studentId: number }) {
                       {items.map(item => (
                         <Fragment key={item.key}>
                           <th id={'student-profile-label-' + item.key} scope="row">
-                            {profileDraft && item.key !== 'gender' ? (
+                            {profileDraft && staffEditable.has(item.key) && item.key !== 'gender' ? (
                               <label htmlFor={'student-profile-' + item.key}>{item.label}</label>
                             ) : item.label}
                           </th>
                           <td headers={'student-profile-label-' + item.key} colSpan={items.length === 1 ? 3 : undefined}>
-                            {!profileDraft ? (
+                            {!profileDraft || !staffEditable.has(item.key) ? (
                               <span className={'ciit-profile-value' + (item.multiline ? ' ciit-profile-address' : '')}>
-                                {item.type === 'date' ? date(field(...item.aliases)) : show(field(...item.aliases))}
+                                {item.type === 'date' ? date(profileField(...item.aliases)) : show(profileField(...item.aliases))}
                               </span>
                             ) : item.key === 'gender' ? (
                               <div className="ciit-student-gender-options" role="group" aria-labelledby="student-profile-label-gender">
-                                {profileGenderOptions(field(...item.aliases)).map((option, index) => (
+                                {profileGenderOptions(profileField(...item.aliases)).map((option, index) => (
                                   <label className="ciit-student-gender-option" key={option}
                                     htmlFor={'student-profile-gender-' + index}>
-                                    <input id={'student-profile-gender-' + index} type="checkbox" className="form-check-input"
+                                    <input id={'student-profile-gender-' + index} type="checkbox" className="form-check-input" disabled={profileSaving}
                                       checked={profileDraft.gender.trim().toLowerCase() === option.trim().toLowerCase()}
                                       onChange={event => {
                                         const value = event.target.checked ? option : '';
@@ -475,14 +638,14 @@ function Details({ studentId }: { studentId: number }) {
                                 ))}
                               </div>
                             ) : item.multiline ? (
-                              <textarea id={'student-profile-' + item.key} className="form-control ciit-profile-address" rows={2}
+                              <textarea id={'student-profile-' + item.key} className="form-control ciit-profile-address" rows={2} disabled={profileSaving}
                                 value={profileDraft[item.key]}
                                 onChange={event => setProfileDraft(current => current ? {
                                   ...current, [item.key]: event.target.value,
                                 } : current)} />
                             ) : (
                               <input id={'student-profile-' + item.key} className="form-control"
-                                type={item.type ?? 'text'} value={profileDraft[item.key]}
+                                type={item.type ?? 'text'} value={profileDraft[item.key]} disabled={profileSaving}
                                 onChange={event => setProfileDraft(current => current ? {
                                   ...current, [item.key]: event.target.value,
                                 } : current)} />
@@ -507,10 +670,9 @@ function Details({ studentId }: { studentId: number }) {
             </div>
             {profileDraft && (
               <div className="ciit-profile-save-actions">
-                <p id="staff-profile-save-note" className="text-muted mb-0" role="status">
-                  Saving is unavailable until the staff profile update API request format is confirmed. Changes are not saved.
-                </p>
-                <button type="button" className="btn btn-primary" disabled aria-describedby="staff-profile-save-note">Save</button>
+                <p className="text-muted mb-0">Mobile, email, student code and branch are read-only.</p>
+                <button type="button" className="btn btn-primary" disabled={profileSaving}
+                  onClick={() => void saveProfile()}>{profileSaving ? 'Saving…' : 'Save'}</button>
               </div>
             )}
           </Section>

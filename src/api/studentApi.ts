@@ -97,6 +97,22 @@ export interface StudentMyProfilePayload {
   branchId: number;
 }
 
+/** Staff update DTO from StudentDetails/update-student-details Swagger. */
+export interface StudentStaffProfilePayload {
+  studentName: string;
+  gender: string;
+  birthDate: string;
+  qualification: string | null;
+  parentName: string | null;
+  parentNumber: string | null;
+  lastName: string | null;
+  whatsappNumber: string | null;
+  localAddress: string | null;
+  permanentAddress: string | null;
+  aadharCardNumber: string | null;
+  aadharCardPhoto: string | null;
+}
+
 export interface PaymentRequest {
   paymentDate: string;
   paymentAmount: number;
@@ -118,9 +134,16 @@ export const studentApi = {
     return data;
   },
 
-  async getStudentDetailsById(studentId: number): Promise<unknown> {
+  async getStudentDetailsById(studentId: number, fresh = false): Promise<unknown> {
     if (!Number.isSafeInteger(studentId) || studentId <= 0) throw new Error('Valid student ID required.');
-    const { data } = await http.get(`${API_ENDPOINTS.studentDetails}/get-student-details-by-id/${studentId}`);
+    const { data } = await http.get(`${API_ENDPOINTS.studentDetails}/get-student-details-by-id/${studentId}`,
+      fresh ? { headers: { 'Cache-Control': 'no-cache' } } : undefined);
+    return data;
+  },
+
+  async updateStudentDetails(studentId: number, payload: StudentStaffProfilePayload): Promise<unknown> {
+    if (!Number.isSafeInteger(studentId) || studentId <= 0) throw new Error('Valid student ID required.');
+    const { data } = await http.put(`${API_ENDPOINTS.studentDetails}/update-student-details/${studentId}`, payload);
     return data;
   },
 
@@ -196,9 +219,10 @@ export const studentApi = {
     return { actualFees, finalFees: Math.round((actualFees - discount) * 100) / 100 };
   },
 
-  async getRegistrationById(studentId: number): Promise<unknown> {
+  async getRegistrationById(studentId: number, fresh = false): Promise<unknown> {
     if (!Number.isInteger(studentId) || studentId <= 0) throw new Error('studentId must be a positive integer.');
-    const { data } = await http.get(`${registrationBase}/GetNewRegisteredStudentByStudentId/${studentId}`);
+    const { data } = await http.get(`${registrationBase}/GetNewRegisteredStudentByStudentId/${studentId}`,
+      fresh ? { headers: { 'Cache-Control': 'no-cache' } } : undefined);
     return data;
   },
 

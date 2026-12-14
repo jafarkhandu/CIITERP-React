@@ -1,7 +1,7 @@
 import { dateOfBirthError, localToday, MIN_BIRTH_DATE } from '@/core/validation/dateOfBirth';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { TablePagination, useTablePage } from '@/components/TablePagination';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -54,7 +54,6 @@ export default function StudentRegistration() {
   const [registrationRows, setRegistrationRows] = useState<Row[]>([]);
   const [registrationRowsLoading, setRegistrationRowsLoading] = useState(true);
   const [registrationRowsError, setRegistrationRowsError] = useState('');
-  const navigate = useNavigate();
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [qualifications, setQualifications] = useState<Qualification[]>([]);
   const [courses, setCourses] = useState<TrainingCourseRecord[]>([]);
@@ -329,12 +328,10 @@ export default function StudentRegistration() {
               const courseNames = [...new Set(enrolled.map(row => String(pick(row, 'courseName', 'course_name', 'course_Name') ?? '')).filter(Boolean))];
               const birthDate = String(pick(s, 'birthDate', 'birth_date', 'birth_Date', 'dateOfBirth') ?? '').slice(0, 10);
               return (
-                <tr key={s.studentId} className="ciit-student-record-row" onClick={(event) => {
-                  if (!(event.target as Element).closest('a, button, input, select, textarea')) navigate(detailPath);
-                }}>
+                <tr key={s.studentId}>
                   <td>{studentPagination.firstRow + i}</td>
                   <td>{registrationRowsLoading ? '…' : show(String(registrationDate ?? '').slice(0, 10))}</td>
-                  <td><Link className="ciit-student-record-link" to={detailPath}>{s.studentName} {s.lastName}</Link></td>
+                  <td>{s.studentName} {s.lastName}</td>
                   <td>{show(pick(s, 'gender', 'Gender'))}</td>
                   <td>{show(birthDate)}</td>
                   <td>{show(s.mobileNumber)}</td>
@@ -342,7 +339,6 @@ export default function StudentRegistration() {
                   <td>{registrationRowsLoading ? '…' : courseNames.length ? courseNames.join(', ') : '—'}</td>
                   <td><div className="ciit-student-list-actions">
                     <Link className="btn btn-sm btn-outline-primary" to={detailPath}>View</Link>
-                    <Link className="btn btn-sm btn-outline-secondary" to={detailPath + '?changeCourse=1'}>Change Course</Link>
                   </div></td>
                 </tr>
               );
