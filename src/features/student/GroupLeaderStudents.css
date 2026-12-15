@@ -1,0 +1,92 @@
+/* Read-only Group Leader directory; do not affect Accountant or Batch screens. */
+.ciit-content .ciit-group-student-page {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.ciit-content .ciit-group-student-page :is(h1, h2, th) {
+  font-size: 12px !important;
+  font-weight: 600;
+}
+
+.ciit-content .ciit-group-student-page :is(td, .btn, .form-control, .form-select, .small) {
+  font-size: 11px !important;
+}
+
+.ciit-group-student-page .ciit-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ciit-content .ciit-group-student-page .ciit-data-card {
+  border: 1px solid var(--ciit-border) !important;
+  border-radius: 8px !important;
+  background: var(--ciit-surface) !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+
+.ciit-content .ciit-group-student-page .ciit-group-student-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.ciit-group-student-filters {
+  display: flex;
+  flex: 1 1 340px;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ciit-group-student-course-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 240px;
+  max-width: 360px;
+  min-width: 0;
+}
+
+.ciit-group-student-course-filter .form-select {
+  min-width: 0;
+  min-height: 28px;
+  width: 100%;
+}
+
+.ciit-group-student-page .ciit-table-search {
+  flex: 1 1 210px;
+  max-width: 320px;
+  min-width: 0;
+}
+
+.ciit-group-student-page .ciit-table-search .form-control {
+  min-height: 28px;
+}
+
+.ciit-group-student-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.ciit-group-student-table th:nth-child(1) { width: 5%; }
+.ciit-group-student-table th:nth-child(2) { width: 23%; }
+.ciit-group-student-table th:nth-child(3) { width: 15%; }
+.ciit-group-student-table th:nth-child(4) { width: 15%; }
+.ciit-group-student-table th:nth-child(5) { width: 42%; }
+
+.ciit-content .ciit-group-student-page .ciit-group-student-table :is(th, td) {
+  padding: 6px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-transform: none;
+  letter-spacing: normal;
+}

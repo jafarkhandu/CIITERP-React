@@ -28,6 +28,8 @@ const MENUS: SidebarMenu[] = [
   { label: 'Student Registration', route: '/main/student-registration', icon: 'bi-mortarboard-fill', roles: ['Accountant', 'Admin', 'Super User'] },
   { label: 'Student Payments', route: '/main/student-payments', icon: 'bi-wallet2', roles: ['Accountant', 'Admin', 'Super User'] },
   { label: 'Manage Batch', route: '/main/batch', icon: 'bi-calendar2-week-fill', roles: ['Super User', 'Admin', 'Group Leader'], permission: PERMISSIONS.GROUP_LEADER_BATCH_VIEW },
+  { label: 'All Students', route: '/main/group-leader/students', icon: 'bi-people-fill', roles: ['Super User', 'Admin', 'Group Leader'], permission: PERMISSIONS.GROUP_LEADER_BATCH_VIEW },
+  { label: 'Course-wise Students', route: '/main/group-leader/course-students', icon: 'bi-journal-bookmark-fill', roles: ['Super User', 'Admin', 'Group Leader'], permission: PERMISSIONS.GROUP_LEADER_BATCH_VIEW },
   { label: 'My Batches', route: '/main/trainer', icon: 'bi-easel2-fill', roles: ['Trainer', 'Admin', 'Super User'], permission: PERMISSIONS.TRAINER_BATCH_VIEW },
   { label: 'Reports', route: '/main/reports', icon: 'bi-graph-up-arrow', permission: PERMISSIONS.REPORTS_VIEW, roles: ['Admin', 'Super User'] },
   { label: 'Function Management', route: '/main/function-management', icon: 'bi-sliders2', permission: PERMISSIONS.FUNCTION_MANAGEMENT_VIEW, roles: ['Admin', 'Super User'] },
@@ -173,7 +175,7 @@ export default function MainLayout() {
     const groups = [
       { roleId: 'developer', roleName: 'Developer', routes: ['/main/course', '/main/topics', '/main/course-mapping'] },
       { roleId: 'accountant', roleName: 'Accountant', routes: ['/main/student-registration', '/main/student-payments'] },
-      { roleId: 'groupleader', roleName: 'Group Leader', routes: ['/main/batch', '/main/trainer-portal', '/main/trainer'] },
+      { roleId: 'groupleader', roleName: 'Group Leader', routes: ['/main/batch', '/main/group-leader/students', '/main/group-leader/course-students', '/main/trainer-portal', '/main/trainer'] },
       { roleId: 'counsellor', roleName: 'Counselor', routes: ['/main/lead', '/main/enquiry'] },
     ];
 

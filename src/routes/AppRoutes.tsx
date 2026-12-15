@@ -18,6 +18,7 @@ import {
   loadTrainerBatches,
   loadTrainerPortal,
   loadBatchManagement,
+  loadGroupLeaderStudents,
 } from './homeLoaders';
 
 const MainLayout = lazy(loadMainLayout);
@@ -49,6 +50,7 @@ const TrainerBatches = lazy(loadTrainerBatches);
 const TrainerPortal = lazy(loadTrainerPortal);
 const TrainerBatchDetails = lazy(() => import('@/features/trainer/TrainerBatchDetails'));
 const BatchManagement = lazy(loadBatchManagement);
+const GroupLeaderStudents = lazy(loadGroupLeaderStudents);
 
 interface Guard { permission?: Permission; permissions?: Permission[]; roles?: string[]; }
 const moduleLoading = (
@@ -78,6 +80,8 @@ export default function AppRoutes() {
       <Route path="lead/followup/:leadId" element={guarded(<LeadFollowup />, { permission: PERMISSIONS.LEAD_FOLLOWUP })} />
       <Route path="change-password" element={guarded(<ChangePassword />)} />
       <Route path="batch" element={guarded(<BatchManagement />, { roles: ['Admin', 'Super User', 'Group Leader'], permission: PERMISSIONS.GROUP_LEADER_BATCH_VIEW })} />
+      <Route path="group-leader/students" element={guarded(<GroupLeaderStudents mode="all" />, { roles: ['Admin', 'Super User', 'Group Leader'], permission: PERMISSIONS.GROUP_LEADER_BATCH_VIEW })} />
+      <Route path="group-leader/course-students" element={guarded(<GroupLeaderStudents mode="course" />, { roles: ['Admin', 'Super User', 'Group Leader'], permission: PERMISSIONS.GROUP_LEADER_BATCH_VIEW })} />
       <Route path="trainer" element={guarded(<TrainerBatches />, { roles: ['Admin', 'Super User', 'Trainer'], permission: PERMISSIONS.TRAINER_BATCH_VIEW })} />
       <Route path="trainer-portal" element={guarded(<TrainerPortal />, { roles: ['Super User'], permission: PERMISSIONS.GROUP_LEADER_BATCH_VIEW })} />
       <Route path="trainer/batches/:batchId" element={guarded(<TrainerBatchDetails />, { roles: ['Admin', 'Super User', 'Trainer'], permissions: [PERMISSIONS.TRAINER_BATCH_VIEW, PERMISSIONS.TRAINER_ATTENDANCE_VIEW] })} />

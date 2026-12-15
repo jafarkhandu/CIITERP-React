@@ -40,6 +40,7 @@ export const loadStudentPayments = shareImport(() => import('@/features/student/
 export const loadTrainerBatches = shareImport(() => import('@/features/trainer/TrainerBatches'));
 export const loadTrainerPortal = shareImport(() => import('@/features/trainer/TrainerPortal'));
 export const loadBatchManagement = shareImport(() => import('@/features/batch/BatchManagement'));
+export const loadGroupLeaderStudents = shareImport(() => import('@/features/student/GroupLeaderStudents'));
 
 const workspaceLoaders: Readonly<Record<string, () => Promise<unknown>>> = {
   '/main/dashboard': loadDashboard,
@@ -56,6 +57,8 @@ const workspaceLoaders: Readonly<Record<string, () => Promise<unknown>>> = {
   '/main/trainer': loadTrainerBatches,
   '/main/trainer-portal': loadTrainerPortal,
   '/main/batch': loadBatchManagement,
+  '/main/group-leader/students': loadGroupLeaderStudents,
+  '/main/group-leader/course-students': loadGroupLeaderStudents,
 };
 
 /** Warm only page code for visible navigation links, never API data. */
