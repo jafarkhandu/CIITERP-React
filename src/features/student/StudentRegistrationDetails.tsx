@@ -282,7 +282,7 @@ function Details({ studentId }: { studentId: number }) {
   const [revision, setRevision] = useState(0);
   const [selectedCourse, setSelectedCourse] = useState<number | null>(null);
   const [profileOpen, setProfileOpen] = useState(true);
-  const [academicOpen, setAcademicOpen] = useState(false);
+  const [academicOpen, setAcademicOpen] = useState(true);
   useEffect(() => {
     let active = true;
     setData(null);
@@ -378,6 +378,8 @@ function Details({ studentId }: { studentId: number }) {
                   ['Branch', field('branchName', 'branch_Name', 'branch_name')],
                 ]} />
               </Section>
+            </div>
+            <div className="ciit-student-overview-column">
               <Section title="Academic Details" expanded={academicOpen}
                 onToggle={() => setAcademicOpen(value => !value)}>
                 <Notice message={data.academic.error} />
@@ -398,45 +400,43 @@ function Details({ studentId }: { studentId: number }) {
                 ]} />}
               </Section>
             </div>
-            <div className="ciit-student-overview-column">
-              <Section title="Course Details">
-                <Notice message={registrationError} />
-                {registrations.length ? (
-                  <div className="ciit-student-course-tabs" role="group" aria-label="Select course">
-                    {registrations.map((row, index) => {
-                      const registration = registrationIdOf(row);
-                      const active = registration > 0 && selectedCourse === registration;
-                      return (
-                        <button key={registration || index} type="button"
-                          className={'ciit-student-course-tab' + (active ? ' is-selected' : '')}
-                          disabled={registration <= 0}
-                          aria-expanded={active}
-                          onClick={() => setSelectedCourse(active ? null : registration)}>
-                          {courseName(row)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : !registrationError && <p className="text-muted mb-0">No course registrations found.</p>}
-                {selected && (
-                  <div className="ciit-student-course-form">
-                    <Notice message={data.courses.error} />
-                    <DetailFieldsTable label="Course details" singleColumn fields={[
-                      ['Course Name', courseName(selected)],
-                      ['Registration Date', date(pick(selected, 'registrationDate', 'registration_Date', 'registration_date'))],
-                      ['Status', pick(selected, 'currentStatus', 'current_Status', 'status')],
-                      ...courseFeeFields(selected, data.courses.data, coursePayments),
-                      ...coursePaymentFields(selected, coursePayments, paymentError),
-                      ['Remaining Balance', money(
-                        paymentSummaryAmount(selected, coursePayments, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance')
-                        ?? feeAmount(pick(selected, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance'))
-                      )],
-                    ]} />
-                  </div>
-                )}
-              </Section>
-            </div>
           </div>
+          <Section title="Course Details">
+            <Notice message={registrationError} />
+            {registrations.length ? (
+              <div className="ciit-student-course-tabs" role="group" aria-label="Select course">
+                {registrations.map((row, index) => {
+                  const registration = registrationIdOf(row);
+                  const active = registration > 0 && selectedCourse === registration;
+                  return (
+                    <button key={registration || index} type="button"
+                      className={'ciit-student-course-tab' + (active ? ' is-selected' : '')}
+                      disabled={registration <= 0}
+                      aria-pressed={active}
+                      onClick={() => setSelectedCourse(registration)}>
+                      {courseName(row)}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : !registrationError && <p className="text-muted mb-0">No course registrations found.</p>}
+            {selected && (
+              <div className="ciit-student-course-form">
+                <Notice message={data.courses.error} />
+                <DetailFieldsTable label="Course details" fields={[
+                  ['Course Name', courseName(selected)],
+                  ['Registration Date', date(pick(selected, 'registrationDate', 'registration_Date', 'registration_date'))],
+                  ['Status', pick(selected, 'currentStatus', 'current_Status', 'status')],
+                  ...courseFeeFields(selected, data.courses.data, coursePayments),
+                  ...coursePaymentFields(selected, coursePayments, paymentError),
+                  ['Remaining Balance', money(
+                    paymentSummaryAmount(selected, coursePayments, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance')
+                    ?? feeAmount(pick(selected, 'remainingBalance', 'remaining_Balance', 'remaining_balance', 'RemainingBalance'))
+                  )],
+                ]} />
+              </div>
+            )}
+          </Section>
           {selected && (
             <>
               <Section title="Payment Details">

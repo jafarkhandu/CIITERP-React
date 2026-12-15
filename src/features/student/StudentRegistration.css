@@ -300,39 +300,54 @@
   }
 }
 
+/* Match Manage Batch schedule tabs without importing batch-specific styles. */
 .ciit-student-detail-page .ciit-student-course-tabs {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  padding-bottom: 4px;
+  padding: 4px 6px;
   border-bottom: 1px solid var(--ciit-border);
+  background: var(--ciit-surface);
+  margin-bottom: 6px;
 }
 
 .ciit-student-detail-page .ciit-student-course-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   max-width: 100%;
   min-height: 28px;
-  padding: 4px 8px;
-  border: 1px solid var(--ciit-border);
-  border-radius: 5px;
-  background: var(--ciit-surface);
-  color: var(--ciit-text);
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ciit-muted, #526984);
+  font: inherit;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 750;
   line-height: 1.35;
-  text-align: left;
+  text-align: center;
+  white-space: normal;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
 .ciit-student-detail-page .ciit-student-course-tab:hover:not(:disabled):not(.is-selected) {
-  border-color: var(--ciit-primary, #2563eb);
-  background: var(--ciit-primary-hover);
+  border-color: var(--ciit-border);
+  color: var(--ciit-text);
 }
 
 .ciit-student-detail-page .ciit-student-course-tab.is-selected {
-  border-color: var(--ciit-primary, #2563eb);
-  background: var(--ciit-primary, #2563eb);
-  color: #fff;
+  border-color: var(--ciit-border);
+  color: #245db0;
+  background: rgba(255, 255, 255, .82);
+  box-shadow: 0 3px 10px rgba(37, 70, 112, .08);
+}
+
+html[data-theme="dark"] .ciit-student-detail-page .ciit-student-course-tab.is-selected {
+  color: #bfdbfe;
+  background: rgba(32, 58, 88, .92);
 }
 
 .ciit-student-detail-page .ciit-student-course-tab:focus-visible {
