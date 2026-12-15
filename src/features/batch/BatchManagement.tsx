@@ -1,5 +1,5 @@
 import { attendanceCalendarDate, calendarInput, parseBatchTime } from '@/core/validation/editValues';
-import { apiErrorMessage } from '@/core/http/errors';
+import { apiErrorMessage, httpStatus } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
 import type { RowActionItem } from '@/components/RowActionsMenu';
@@ -264,6 +264,8 @@ export default function BatchManagement() {
   const [studentBatch, setStudentBatch] = useState<BatchRow | null>(null);
   const [registrations, setRegistrations] = useState<RegistrationRow[]>([]);
   const [registrationSearch, setRegistrationSearch] = useState('');
+  const [registrationLoading, setRegistrationLoading] = useState(false);
+  const [registrationLoadError, setRegistrationLoadError] = useState('');
   const [attendanceBatch, setAttendanceBatch] = useState<BatchRow | null>(null);
   const [attendanceScheduleId, setAttendanceScheduleId] = useState(0);
   const [attendanceSchedules, setAttendanceSchedules] = useState<Row[]>([]);
@@ -572,32 +574,73 @@ export default function BatchManagement() {
   }
 
   async function openAddStudents(row: BatchRow) {
-    setStudentBatch(row); setRegistrationSearch(''); setError(''); setRegistrations([]);
+    setStudentBatch(row);
+    setRegistrationSearch('');
+    setError('');
+    setRegistrations([]);
+    setRegistrationLoadError('');
+    setRegistrationLoading(true);
     setSaving(true);
     try {
-      const [available, existingStudents] = await Promise.all([
+      const [available, existingStudents] = await Promise.allSettled([
         batchStudentApi.getRegistrations(row.batchId),
-        batchStudentApi.getByBatch(row.batchId),
+        batchStudentApi.getByBatch(row.batchId, true),
       ]);
-      const alreadyAdded = new Set(
-        existingStudents
-          .filter((item) => !deleted(item))
-          .map((item) => Number(read(item, 'registration_id', 'registrationId', 'student_registration_id', 'studentRegistrationId') ?? 0))
-          .filter((id) => id > 0),
-      );
-      setRegistrations(available.map((item) => ({
+
+      function lookupError(cause: unknown, label: string): string {
+        const status = httpStatus(cause);
+        if (status === 502 || status === 503 || status === 504) {
+          return label + ' is temporarily unavailable (HTTP ' + status + '). Please retry.';
+        }
+        return apiErrorMessage(cause, 'Unable to load ' + label.toLowerCase() + '.');
+      }
+
+      if (available.status === 'rejected' || existingStudents.status === 'rejected') {
+        const failures = [
+          available.status === 'rejected' ? lookupError(available.reason, 'Eligible student list') : '',
+          existingStudents.status === 'rejected' ? lookupError(existingStudents.reason, 'Assigned student list') : '',
+        ].filter(Boolean);
+        setRegistrationLoadError(failures.join(' '));
+        return;
+      }
+
+      const registrationId = (item: Row) => Number(read(item,
+        'registration_id', 'registrationId', 'registration_Id', 'RegistrationId',
+        'student_registration_id', 'studentRegistrationId') ?? 0);
+      const validId = (id: number) => Number.isSafeInteger(id) && id > 0;
+      const assigned = existingStudents.value.filter(item => !deleted(item)).map(registrationId);
+      const candidates = available.value.map(item => ({
         ...item,
-        registrationId: Number(read(item, 'registration_id', 'registrationId', 'student_registration_id', 'studentRegistrationId', 'id') ?? 0),
+        registrationId: registrationId(item) || Number(read(item, 'id') ?? 0),
         studentName: String(read(item, 'student_name', 'studentName', 'candidateName', 'firstName', 'first_name') ?? 'Student'),
         selected: false,
-      })).filter((item) => item.registrationId > 0 && !alreadyAdded.has(item.registrationId)));
-    } catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to load eligible registrations.')); }
-    finally { setSaving(false); }
+      }));
+
+      // A missing registration ID must not result in an unsafe duplicate assignment.
+      if (assigned.some(id => !validId(id)) || candidates.some(item => !validId(item.registrationId))) {
+        setRegistrationLoadError('The server returned incomplete registration records. Please retry or contact support.');
+        return;
+      }
+
+      const alreadyAdded = new Set(assigned);
+      const unique = new Map<number, RegistrationRow>();
+      for (const item of candidates) {
+        if (!alreadyAdded.has(item.registrationId) && !unique.has(item.registrationId)) {
+          unique.set(item.registrationId, item);
+        }
+      }
+      setRegistrations([...unique.values()]);
+    } catch (requestError: unknown) {
+      setRegistrationLoadError(apiErrorMessage(requestError, 'Unable to load eligible registrations.'));
+    } finally {
+      setRegistrationLoading(false);
+      setSaving(false);
+    }
   }
 
   async function addSelectedStudents(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!studentBatch) return;
+    if (!studentBatch || saving || registrationLoading || registrationLoadError) return;
     const selected = registrations.filter((item) => item.selected);
     if (!selected.length) { setError('Select at least one student.'); return; }
     setSaving(true); setError('');
@@ -893,7 +936,7 @@ export default function BatchManagement() {
     <header className="batch-header"><div><div className="batch-eyebrow">GROUP LEADER / BATCH MANAGEMENT</div><h1>Batch Management</h1><p>Manage active batches, students and class schedules.</p></div>
       <div className="batch-header-actions"><button className="batch-secondary" type="button" onClick={() => void (scheduleBatch ? viewSchedule(scheduleBatch) : load())} disabled={saving || (scheduleBatch ? loadingSchedule : loading || loadingCounts)}>↻ Refresh</button><button className="batch-primary" type="button" onClick={openCreate} disabled={saving}>＋ New Batch</button></div>
     </header>
-    {error && !attendanceBatch && <AutoDismissAlert className="batch-error" message={error}><button type="button" onClick={() => void load()}>Retry</button></AutoDismissAlert>}
+    {error && !attendanceBatch && !studentBatch && <AutoDismissAlert className="batch-error" message={error}><button type="button" onClick={() => void load()}>Retry</button></AutoDismissAlert>}
     {success && <div className="batch-success" role="status">{success}</div>}
     {scheduleBatch ? <section className="batch-table-card batch-schedule-view">
       <div className="batch-table-heading batch-schedule-heading">
@@ -1133,7 +1176,63 @@ export default function BatchManagement() {
       <label>Start Time *<input type="time" required value={startTime} onChange={(e) => setStartTime(e.target.value)}/></label><label>End Time *<input type="time" required value={endTime} onChange={(e) => setEndTime(e.target.value)}/></label>
       <label>Playlist Title<input value={form.playlist_title} onChange={(e) => setForm({ ...form, playlist_title: e.target.value })}/></label><label>Playlist Key<input value={form.playlist_key} onChange={(e) => setForm({ ...form, playlist_key: e.target.value })}/></label>
     </div><footer><button className="batch-secondary" type="button" disabled={saving} onClick={() => setShowCreate(false)}>Cancel</button><button className="batch-primary" type="submit" disabled={saving || loadingOptions}>{saving ? 'Saving...' : editingBatchId ? 'Update Batch' : 'Create Batch'}</button></footer></form></section></div>, document.body)}
-    {studentBatch && createPortal(<div className="batch-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setStudentBatch(null); }}><section className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="batch-students-title"><header><h2 id="batch-students-title">Add Students — {studentBatch.batchName}</h2><button type="button" aria-label="Close add students" disabled={saving} onClick={() => setStudentBatch(null)}>×</button></header><form onSubmit={addSelectedStudents}><input aria-label="Search eligible students" placeholder="Search name, registration, email or mobile" value={registrationSearch} onChange={(e) => setRegistrationSearch(e.target.value)}/><div className="batch-student-selection" style={{ maxHeight: 360, overflow: 'auto', margin: '12px 0' }}><label><input type="checkbox" checked={filteredRegistrations.length > 0 && filteredRegistrations.every((item) => item.selected)} onChange={(e) => setRegistrations((previous) => previous.map((item) => visibleRegistrationIds.has(item.registrationId) ? { ...item, selected: e.target.checked } : item))}/> Select all matching ({filteredRegistrations.length})</label>{registrationPage.pageRows.map((item) => <label key={item.registrationId} style={{ display: 'block', padding: 8 }}><input type="checkbox" checked={item.selected} onChange={(e) => setRegistrations((previous) => previous.map((entry) => entry.registrationId === item.registrationId ? { ...entry, selected: e.target.checked } : entry))}/> {item.studentName} — Reg #{item.registrationId} {String(read(item, 'courseName', 'course_name') ?? '')}</label>)}{!filteredRegistrations.length && <p>{saving ? 'Loading eligible registrations…' : 'No eligible registrations found.'}</p>}</div><TablePagination {...registrationPage.pagination} label="eligible registrations" /><footer><button className="batch-secondary" type="button" disabled={saving} onClick={() => setStudentBatch(null)}>Cancel</button><button className="batch-primary" type="submit" disabled={saving}>{saving ? 'Adding...' : `Add Selected (${registrations.filter((item) => item.selected).length})`}</button></footer></form></section></div>, document.body)}
+    {studentBatch && createPortal(
+      <div className="batch-modal-backdrop" onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) setStudentBatch(null);
+      }}>
+        <section className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="batch-students-title">
+          <header>
+            <h2 id="batch-students-title">Add Students — {studentBatch.batchName}</h2>
+            <button type="button" aria-label="Close add students" disabled={saving} onClick={() => setStudentBatch(null)}>×</button>
+          </header>
+          <form onSubmit={addSelectedStudents}>
+            {registrationLoadError && (
+              <div className="batch-error" role="alert">
+                {registrationLoadError}{' '}
+                <button type="button" className="batch-secondary" disabled={saving}
+                  onClick={() => void openAddStudents(studentBatch)}>Retry</button>
+              </div>
+            )}
+            {error && <div className="batch-error" role="alert">{error}</div>}
+            <input aria-label="Search eligible students"
+              placeholder="Search name, registration, email or mobile"
+              disabled={registrationLoading || Boolean(registrationLoadError) || saving}
+              value={registrationSearch} onChange={(e) => setRegistrationSearch(e.target.value)} />
+            <div className="batch-student-selection" style={{ maxHeight: 360, overflow: 'auto', margin: '12px 0' }}>
+              <label>
+                <input type="checkbox"
+                  disabled={saving || Boolean(registrationLoadError) || !filteredRegistrations.length}
+                  checked={filteredRegistrations.length > 0 && filteredRegistrations.every((item) => item.selected)}
+                  onChange={(e) => setRegistrations((previous) => previous.map((item) =>
+                    visibleRegistrationIds.has(item.registrationId) ? { ...item, selected: e.target.checked } : item))} />
+                {' '}Select all matching ({filteredRegistrations.length})
+              </label>
+              {registrationPage.pageRows.map((item) => (
+                <label key={item.registrationId} style={{ display: 'block', padding: 8 }}>
+                  <input type="checkbox" disabled={saving || Boolean(registrationLoadError)}
+                    checked={item.selected}
+                    onChange={(e) => setRegistrations((previous) => previous.map((entry) =>
+                      entry.registrationId === item.registrationId ? { ...entry, selected: e.target.checked } : entry))} />
+                  {' '}{item.studentName} — Reg #{item.registrationId}{' '}{String(read(item, 'courseName', 'course_name') ?? '')}
+                </label>
+              ))}
+              {registrationLoading ? <p role="status">Loading eligible registrations…</p>
+                : !registrationLoadError && !filteredRegistrations.length && (
+                  <p>{registrations.length ? 'No matching registrations found.' : 'No eligible registrations found.'}</p>
+                )}
+            </div>
+            <TablePagination {...registrationPage.pagination} label="eligible registrations" />
+            <footer>
+              <button className="batch-secondary" type="button" disabled={saving} onClick={() => setStudentBatch(null)}>Cancel</button>
+              <button className="batch-primary" type="submit"
+                disabled={saving || registrationLoading || Boolean(registrationLoadError) || !registrations.some(item => item.selected)}>
+                {registrationLoading ? 'Loading…' : saving ? 'Adding...' : `Add Selected (${registrations.filter((item) => item.selected).length})`}
+              </button>
+            </footer>
+          </form>
+        </section>
+      </div>, document.body
+    )}
     {attendanceBatch && createPortal(<div className="batch-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setAttendanceBatch(null); }}><section className="batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-attendance-title"><header><h2 id="batch-attendance-title">Attendance — {attendanceBatch.batchName}</h2><button type="button" aria-label="Close attendance form" disabled={saving} onClick={() => setAttendanceBatch(null)}>×</button></header><form onSubmit={saveAttendance}><label>Schedule *<select required disabled={saving} value={attendanceScheduleId} onChange={(e) => setAttendanceScheduleId(Number(e.target.value))}><option value={0}>Select Schedule</option>{attendanceSchedules.filter((item) => !deleted(item)).map((item) => { const sid = Number(read(item, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0); return <option key={sid} value={sid}>{String(read(item, 'content_name', 'contentName', 'topic_name') ?? 'Content')} — {formatDate(read(item, 'expected_date', 'expectedDate'))}</option>; })}</select></label><label>Attendance Date *<input type="date" required disabled={saving} value={attendanceDate} onChange={(e) => setAttendanceDate(e.target.value)}/></label><div style={{ maxHeight: 320, overflow: 'auto', margin: '12px 0' }}>{attendanceStudents.map((student) => <label key={student.registrationId} style={{ display: 'block', padding: 8 }}><input type="checkbox" checked={student.isPresent} disabled={saving} onChange={(e) => setAttendanceStudents((previous) => previous.map((item) => item.registrationId === student.registrationId ? { ...item, isPresent: e.target.checked } : item))}/> {student.studentName} (Registration #{student.registrationId})</label>)}</div>{error && <div className="batch-error" role="alert">{error}</div>}<footer><button className="batch-secondary" type="button" disabled={saving} onClick={() => setAttendanceBatch(null)}>Cancel</button><button className="batch-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Attendance'}</button></footer></form></section></div>, document.body)}
   </section>;
 }

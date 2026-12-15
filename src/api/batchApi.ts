@@ -1,6 +1,7 @@
 import { http } from '@/core/http/httpClient';
 import { API_ENDPOINTS } from '@/core/config/api-endpoints';
 import { extractRows } from '@/api/studentApi';
+import { mutationFailureStatus } from '@/core/http/errors';
 import { trainingTopicApi } from '@/api/developerTrainingApi';
 
 export interface CreateBatchRequest {
@@ -74,9 +75,11 @@ export const batchStudentApi = {
     requirePositiveId(id, 'batchStudentId');
     return (await http.delete(`${studentUrl}/${id}`)).data;
   },
-  getByBatch: async (batchId: number) => {
+  getByBatch: async (batchId: number, fresh = false) => {
     requirePositiveId(batchId, 'batchId');
-    return extractRows((await http.get(`${studentUrl}/get-students-by-batchId/${batchId}`)).data);
+    const { data } = await http.get(`${studentUrl}/get-students-by-batchId/${batchId}`,
+      fresh ? { headers: { 'Cache-Control': 'no-cache' } } : undefined);
+    return fresh ? verifiedAssignmentRows(data) : extractRows(data);
   },
   restore: async (id: number) => {
     requirePositiveId(id, 'batchStudentId');
@@ -84,9 +87,32 @@ export const batchStudentApi = {
   },
   getRegistrations: async (batchId: number) => {
     requirePositiveId(batchId, 'batchId');
-    return extractRows((await http.get(`${API_ENDPOINTS.registration}/all-eligible-students-for-the-batch/${batchId}`)).data);
+    const { data } = await http.get(`${API_ENDPOINTS.registration}/all-eligible-students-for-the-batch/${batchId}`, {
+      headers: { 'Cache-Control': 'no-cache' },
+    });
+    return verifiedAssignmentRows(data);
   },
 };
+
+/** Do not interpret a failed or malformed eligibility/roster response as an empty list. */
+function verifiedAssignmentRows(value: unknown, depth = 0): Record<string, unknown>[] {
+  if (depth > 6 || mutationFailureStatus(value) !== undefined) {
+    throw new Error('Batch student lookup was unsuccessful.');
+  }
+  if (Array.isArray(value)) {
+    if (value.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+      throw new Error('Batch student lookup returned invalid records.');
+    }
+    return value as Record<string, unknown>[];
+  }
+  if (value && typeof value === 'object') {
+    const row = value as Record<string, unknown>;
+    for (const key of ['data', 'result', 'items', 'records', 'list', 'students', 'value', '$values']) {
+      if (row[key] && typeof row[key] === 'object') return verifiedAssignmentRows(row[key], depth + 1);
+    }
+  }
+  throw new Error('Batch student lookup returned an unrecognized response.');
+}
 
 /**
  * Student-scoped batch assignments. The backend must derive the current
