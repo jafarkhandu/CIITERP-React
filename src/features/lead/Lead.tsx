@@ -77,10 +77,14 @@ export default function Lead() {
   useSession();
   usePermissionVersion();
   const [leads, setLeads] = useState<LeadRecord[]>([]);
+  const [deletedLeads, setDeletedLeads] = useState<LeadRecord[]>([]);
+  const [deletedLoading, setDeletedLoading] = useState(true);
+  const [deletedHasLoaded, setDeletedHasLoaded] = useState(false);
+  const [deletedLoadError, setDeletedLoadError] = useState('');
   const [sources, setSources] = useState<LeadSourceRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [hasLoaded, setHasLoaded] = useState(false);
-  const [loadError, setLoadError] = useState('');
+  const [activeLoading, setLoading] = useState(true);
+  const [activeHasLoaded, setHasLoaded] = useState(false);
+  const [activeLoadError, setLoadError] = useState('');
   const [loadingSources, setLoadingSources] = useState(true);
   const [sourceError, setSourceError] = useState('');
   const loadVersion = useRef(0);
@@ -97,6 +101,9 @@ export default function Lead() {
   const [editingLeadId, setEditingLeadId] = useState(0);
   const [originalLeadDate, setOriginalLeadDate] = useState<string | Date | null>(null);
   const [tab, setTab] = useState<'active' | 'deleted'>('active');
+  const loading = tab === 'deleted' ? deletedLoading : activeLoading;
+  const hasLoaded = tab === 'deleted' ? deletedHasLoaded : activeHasLoaded;
+  const loadError = tab === 'deleted' ? deletedLoadError : activeLoadError;
   const [showExport, setShowExport] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useAutoDismissMessage();
@@ -117,6 +124,8 @@ export default function Lead() {
     const version = ++loadVersion.current;
     setLoading(true);
     setLoadError('');
+    setDeletedLoading(true);
+    setDeletedLoadError('');
     setLoadingSources(true);
     setSourceError('');
     setError('');
@@ -136,6 +145,26 @@ export default function Lead() {
       if (version === loadVersion.current) setLoadingSources(false);
     });
 
+    // The dedicated endpoint determines deleted membership, even without deletedAt.
+    const deletedRequest = leadApi.getDeleted().then(data => {
+      const records = data.map(normalizeLead);
+      if (records.some(item => !Number.isSafeInteger(item.leadId) || item.leadId <= 0)) {
+        throw new Error('Invalid deleted lead record.');
+      }
+      if (version === loadVersion.current) {
+        setDeletedLeads(records);
+        setDeletedHasLoaded(true);
+      }
+    }).catch((cause: unknown) => {
+      if (version === loadVersion.current) {
+        setDeletedLeads([]);
+        setDeletedHasLoaded(false);
+        setDeletedLoadError(apiErrorMessage(cause, 'Unable to load deleted leads. Please retry.'));
+      }
+    }).finally(() => {
+      if (version === loadVersion.current) setDeletedLoading(false);
+    });
+
     try {
       const data = await leadApi.getAll();
       if (version === loadVersion.current) {
@@ -149,6 +178,7 @@ export default function Lead() {
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
+    await deletedRequest;
   }, []);
 
   useEffect(() => {
@@ -156,11 +186,17 @@ export default function Lead() {
     return () => { loadVersion.current += 1; };
   }, [loadData]);
 
-  const filtered = useMemo(() => {
+  const tabLeads = useMemo(() => {
+    if (tab === 'deleted') return deletedLeads;
+    const deletedIds = new Set(deletedLeads.map(item => item.leadId));
+    return leads.filter(item => !item.deletedAt && !deletedIds.has(item.leadId));
+  }, [tab, leads, deletedLeads]);
+
+  const visibleLeads = useMemo(() => {
     const term = search.trim().toLowerCase();
     const from = dateFrom ? new Date(`${dateFrom}T00:00:00`) : null;
     const to = dateTo ? new Date(`${dateTo}T23:59:59`) : null;
-    return leads.filter((lead) => {
+    return tabLeads.filter((lead) => {
       const matchesText = !term || [lead.candidateName, lead.emailAddress, lead.mobileNumber]
         .some((value) => value.toLowerCase().includes(term));
       if (!matchesText || (status && lead.status !== status) || (trainingType && lead.trainingType !== trainingType)) return false;
@@ -168,8 +204,7 @@ export default function Lead() {
       const date = new Date(lead.leadDate);
       return (!from || date >= from) && (!to || date <= to);
     });
-  }, [leads, search, status, trainingType, dateFrom, dateTo]);
-  const visibleLeads = useMemo(() => filtered.filter((lead) => Boolean(lead.deletedAt) === (tab === 'deleted')), [filtered, tab]);
+  }, [tabLeads, search, status, trainingType, dateFrom, dateTo]);
   const { pageRows, pagination } = useTablePage(visibleLeads, JSON.stringify([tab, search, status, trainingType, dateFrom, dateTo]));
 
   function clearFilters() {
@@ -331,7 +366,7 @@ export default function Lead() {
             ...(canUpdate ? [{ label: 'Edit', onSelect: () => void openEdit(lead) }] : []),
             ...(canDelete ? [{ label: 'Delete', danger: true, onSelect: () => void removeLead(lead) }] : []),
           ]} /></td></tr>)}
-        {!loading && visibleLeads.length === 0 && <tr><td colSpan={9} className="lead-empty">{loadError ? 'Could not load leads. Retry above.' : leads.some(lead => Boolean(lead.deletedAt) === (tab === 'deleted')) ? 'No leads match your filters. Clear filters to try again.' : tab === 'deleted' ? 'No deleted leads were returned by the server.' : 'No leads in this view yet.'}</td></tr>}
+        {!loading && visibleLeads.length === 0 && <tr><td colSpan={9} className="lead-empty">{loadError ? 'Could not load leads. Retry above.' : tabLeads.length > 0 ? 'No leads match your filters. Clear filters to try again.' : tab === 'deleted' ? 'No deleted leads were returned by the server.' : 'No leads in this view yet.'}</td></tr>}
       </tbody>
     </table></div>
       {hasLoaded && <TablePagination {...pagination} label="leads" />}

@@ -30,6 +30,9 @@ export const enquiryApi = {
   async getAll(): Promise<EnquiryRecord[]> {
     return extractRows((await http.get(`${baseUrl}/GetAll`)).data) as unknown as EnquiryRecord[];
   },
+  async getDeleted(): Promise<EnquiryRecord[]> {
+    return extractRows((await http.get(`${baseUrl}/GetDeletedEnquiries`)).data) as unknown as EnquiryRecord[];
+  },
   async getById(id: number): Promise<EnquiryRecord> {
     const response = await http.get(`${baseUrl}/GetById/${id}`);
     let record = response.data;

@@ -29,15 +29,22 @@ export default function Enquiry() {
     navigate(location.pathname + location.search, { replace: true, state: null });
   }, [location.pathname, location.search, location.state, navigate, setSuccess]);
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
+  const [deletedEnquiries, setDeletedEnquiries] = useState<EnquiryRecord[]>([]);
+  const [deletedLoading, setDeletedLoading] = useState(true);
+  const [deletedLoadError, setDeletedLoadError] = useState('');
   const [branches, setBranches] = useState<BranchOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [activeLoading, setLoading] = useState(true);
+  const [activeLoadError, setActiveLoadError] = useState('');
   const loadVersion = useRef(0);
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
   const [search, setSearch] = useState('');
   const [branch, setBranch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [tab, setTab] = useState<'active' | 'deleted'>('active');
+  const loading = tab === 'deleted' ? deletedLoading : activeLoading;
+  const loadError = tab === 'deleted' ? deletedLoadError : activeLoadError;
+  const error = actionError || loadError;
   const [savingId, setSavingId] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useAutoDismissMessage();
@@ -45,6 +52,9 @@ export default function Enquiry() {
   const load = useCallback(async () => {
     const version = ++loadVersion.current;
     setLoading(true);
+    setActiveLoadError('');
+    setDeletedLoading(true);
+    setDeletedLoadError('');
     setError('');
 
     void directoryApi.getBranches().then((data) => {
@@ -53,17 +63,34 @@ export default function Enquiry() {
       if (version === loadVersion.current) setBranches([]);
     });
 
+    // The dedicated endpoint determines deleted membership, even without deletedAt.
+    const deletedRequest = enquiryApi.getDeleted().then(data => {
+      const records = data.map(normalizeEnquiry);
+      if (records.some(item => !Number.isSafeInteger(item.enquiryId) || item.enquiryId <= 0)) {
+        throw new Error('Invalid deleted enquiry record.');
+      }
+      if (version === loadVersion.current) setDeletedEnquiries(records);
+    }).catch((cause: unknown) => {
+      if (version === loadVersion.current) {
+        setDeletedEnquiries([]);
+        setDeletedLoadError(apiErrorMessage(cause, 'Unable to load deleted enquiries. Please retry.'));
+      }
+    }).finally(() => {
+      if (version === loadVersion.current) setDeletedLoading(false);
+    });
+
     try {
       const data = await enquiryApi.getAll();
       if (version === loadVersion.current) setEnquiries(data.map(normalizeEnquiry));
     } catch (requestError) {
       if (version === loadVersion.current) {
         setEnquiries([]);
-        setError(apiErrorMessage(requestError, 'Unable to load enquiries. Please retry.'));
+        setActiveLoadError(apiErrorMessage(requestError, 'Unable to load enquiries. Please retry.'));
       }
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
+    await deletedRequest;
   }, []);
 
   useEffect(() => {
@@ -71,11 +98,17 @@ export default function Enquiry() {
     return () => { loadVersion.current += 1; };
   }, [load]);
 
-  const filtered = useMemo(() => {
+  const tabEnquiries = useMemo(() => {
+    if (tab === 'deleted') return deletedEnquiries;
+    const deletedIds = new Set(deletedEnquiries.map(item => item.enquiryId));
+    return enquiries.filter(item => !item.deletedAt && !deletedIds.has(item.enquiryId));
+  }, [tab, enquiries, deletedEnquiries]);
+
+  const visibleEnquiries = useMemo(() => {
     const term = search.trim().toLowerCase();
     const from = fromDate ? new Date(`${fromDate}T00:00:00`) : null;
     const to = toDate ? new Date(`${toDate}T23:59:59`) : null;
-    return enquiries.map((item) => ({
+    return tabEnquiries.map((item) => ({
       ...item,
       branchName: item.branchName?.trim() || branches.find(branch => branch.id === item.branchId)?.name || '',
     })).filter((item) => {
@@ -85,8 +118,7 @@ export default function Enquiry() {
       const date = new Date(item.enquiryDate);
       return (!from || date >= from) && (!to || date <= to);
     });
-  }, [enquiries, branches, search, branch, fromDate, toDate]);
-  const visibleEnquiries = useMemo(() => filtered.filter((item) => Boolean(item.deletedAt) === (tab === 'deleted')), [filtered, tab]);
+  }, [tabEnquiries, branches, search, branch, fromDate, toDate]);
   const { pageRows, pagination } = useTablePage(visibleEnquiries, JSON.stringify([tab, search, branch, fromDate, toDate]));
 
   async function removeEnquiry(item: EnquiryRecord) {
@@ -126,7 +158,7 @@ export default function Enquiry() {
 
   return <section className="enquiry-page">
     <header className="enquiry-header"><div><h1>Enquiries</h1><p>Manage candidate enquiries and follow-ups</p></div>
-      <div><button className="enquiry-secondary-btn" type="button" disabled={loading || exporting} onClick={() => void exportExcel()}>{exporting ? 'Exporting…' : 'Export filtered Excel'}</button>
+      <div><button className="enquiry-secondary-btn" type="button" disabled={loading || Boolean(loadError) || exporting} onClick={() => void exportExcel()}>{exporting ? 'Exporting…' : 'Export filtered Excel'}</button>
         <button className="enquiry-primary-btn" type="button" onClick={() => navigate('/main/enquiry/add')}>+ Add Enquiry</button></div>
     </header>
     {success && <div className="alert alert-success" role="status">{success}</div>}
@@ -148,7 +180,7 @@ export default function Enquiry() {
           <td>{item.enquiryId}</td><td>{formatDate(item.enquiryDate)}</td><td className="enquiry-candidate">{item.candidateName}</td>
           <td>{item.emailAddress}</td><td>{item.mobileNumber}</td><td>{item.branchName || '-'}</td><td>{item.qualification || '-'}</td>
           <td>{item.enquiryFors || '-'}</td><td><span className="enquiry-status">{item.status || 'New'}</span></td>
-          <td><RowActionsMenu label={`Actions for enquiry ${item.enquiryId}`} disabled={savingId === item.enquiryId} actions={tab === 'deleted' ? [
+          <td><RowActionsMenu label={`Actions for enquiry ${item.enquiryId}`} disabled={savingId === item.enquiryId || Boolean(loadError)} actions={tab === 'deleted' ? [
               { label: 'Restore', onSelect: () => void restoreEnquiry(item) },
             ] : [
               { label: 'Follow-up', onSelect: () => navigate(`/main/enquiry/followup/${item.enquiryId}`) },

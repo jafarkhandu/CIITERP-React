@@ -53,6 +53,9 @@ export const leadApi = {
   async getAll(): Promise<LeadRecord[]> {
     return extractRows((await http.get(`${leadBase}/GetAll`)).data) as unknown as LeadRecord[];
   },
+  async getDeleted(): Promise<LeadRecord[]> {
+    return extractRows((await http.get(`${leadBase}/GetDeletedLeads`)).data) as unknown as LeadRecord[];
+  },
   async getById(id: number): Promise<LeadRecord> {
     requirePositiveId(id, 'leadId');
     return unwrap<LeadRecord>((await http.get(`${leadBase}/GetById/${id}`)).data);
