@@ -87,7 +87,7 @@
 .ciit-student-detail-page .ciit-student-course-layout {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -372,7 +372,7 @@ html[data-theme="dark"] .ciit-student-detail-page .ciit-student-course-tab.is-se
 }
 
 .ciit-student-detail-page .ciit-student-form-record + .ciit-student-form-record {
-  margin-top: 3px;
+  margin-top: 7px;
   padding-top: 3px;
   border-top: 1px solid var(--ciit-border);
 }
@@ -394,7 +394,7 @@ html[data-theme="dark"] .ciit-student-detail-page .ciit-student-course-tab.is-se
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ciit-student-detail-page .ciit-student-overview-column {
