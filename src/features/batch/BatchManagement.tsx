@@ -34,33 +34,26 @@ function BatchActionButtons({
   actions,
   label,
   disabled = false,
-  labelled = false,
 }: {
   actions: BatchAction[];
   label: string;
   disabled?: boolean;
-  labelled?: boolean;
 }) {
   return (
-    <div className={`batch-actions batch-direct-actions${labelled ? ' batch-labelled-actions' : ''}`} role="group" aria-label={label}>
-      {actions.map((action) => {
-        const showLabel = labelled && ['calendar-week', 'person-plus', 'arrow-counterclockwise'].includes(action.icon);
-        const tone = action.danger ? 'remove' : action.icon === 'arrow-counterclockwise' ? 'restore' : '';
-        return (
-          <button
-            key={action.label}
-            type="button"
-            className={[tone, showLabel ? 'is-labelled' : ''].filter(Boolean).join(' ') || undefined}
-            title={action.label}
-            aria-label={action.label}
-            disabled={disabled || Boolean(action.disabled)}
-            onClick={action.onSelect}
-          >
-            <i className={`bi bi-${action.icon}`} aria-hidden="true" />
-            {showLabel && <span>{action.label}</span>}
-          </button>
-        );
-      })}
+    <div className="batch-actions batch-direct-actions" role="group" aria-label={label}>
+      {actions.map(action => (
+        <button
+          key={action.label}
+          type="button"
+          className={action.danger ? 'remove' : action.icon === 'arrow-counterclockwise' ? 'restore' : undefined}
+          title={action.label}
+          aria-label={action.label}
+          disabled={disabled || Boolean(action.disabled)}
+          onClick={action.onSelect}
+        >
+          <i className={`bi bi-${action.icon}`} aria-hidden="true" />
+        </button>
+      ))}
     </div>
   );
 }
@@ -231,9 +224,64 @@ async function notifyBatchAssignments(assigned: RegistrationRow[], batchName: st
   return { requested: requests.length, missing: assigned.length - requests.length, failed };
 }
 
-/** Present the same batch metadata as the legacy Batch Details view, using current ERP data. */
+type StudentLectureAttendance = {
+  key: string;
+  topic: string;
+  expectedDate: string;
+  actualDate: string;
+  status: 'Present' | 'Absent' | 'Not marked';
+};
+
+/** Join only persisted attendance belonging to the selected student and batch. */
+function studentLectureAttendance(batchId: number, registrationId: number, schedules: Row[], sessions: Row[],
+  records: Row[]): StudentLectureAttendance[] {
+  const scheduleIdOf = (row: Row) => Number(read(row, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0);
+  const sessionScheduleId = (row: Row) => Number(read(row, 'batch_schedule_id', 'batchScheduleId') ?? 0);
+  const sessionIdOf = (row: Row) => attendanceSessionId(row) || Number(read(row, 'id') ?? 0);
+  const validId = (id: number) => Number.isSafeInteger(id) && id > 0;
+  const belongsToBatch = (row: Row) => {
+    const owner = read(row, 'batch_id', 'batchId', 'BatchId');
+    return owner === undefined || Number(owner) === batchId;
+  };
+  if (!validId(batchId) || !validId(registrationId)) throw new Error('Invalid batch or registration.');
+  const lectures = schedules.filter(row => !deleted(row) && belongsToBatch(row));
+  const ids = lectures.map(scheduleIdOf);
+  if (ids.some(id => !validId(id)) || new Set(ids).size !== ids.length) {
+    throw new Error('Lecture identities could not be verified.');
+  }
+  const batchSessions = sessions.filter(row => !deleted(row) && belongsToBatch(row) && ids.includes(sessionScheduleId(row)));
+  const sessionIds = batchSessions.map(sessionIdOf);
+  if (sessionIds.some(id => !validId(id)) || new Set(sessionIds).size !== sessionIds.length) {
+    throw new Error('Attendance session identities could not be verified.');
+  }
+  return lectures.flatMap((lecture): StudentLectureAttendance[] => {
+    const lectureId = scheduleIdOf(lecture);
+    const topic = String(read(lecture, 'content_name', 'contentName', 'topic_name', 'topicName') ?? '—');
+    const expectedDate = formatBatchDate(read(lecture, 'expected_date', 'expectedDate'));
+    const actualDate = formatBatchDate(read(lecture, 'actual_date', 'actualDate'));
+    const matchingSessions = batchSessions.filter(session => sessionScheduleId(session) === lectureId);
+    if (!matchingSessions.length) {
+      return [{ key: `lecture-${lectureId}`, topic, expectedDate, actualDate, status: 'Not marked' }];
+    }
+    return matchingSessions.map(session => {
+      const sessionId = sessionIdOf(session);
+      const matches = records.filter(record => !deleted(record) && belongsToBatch(record) &&
+        attendanceSessionId(record) === sessionId && attendanceRegistrationId(record) === registrationId);
+      if (matches.length > 1) throw new Error('Duplicate attendance records found. Review Attendance Records before continuing.');
+      const status = matches.length ? attendanceStatusValue(read(matches[0], 'is_present', 'isPresent')) : null;
+      if (matches.length && status === null) throw new Error('Saved attendance status could not be verified.');
+      return {
+        key: `session-${sessionId}`, topic, expectedDate,
+        actualDate: formatAttendanceDate(read(session, 'attendance_date', 'attendanceDate')),
+        status: status === true ? 'Present' : status === false ? 'Absent' : 'Not marked',
+      };
+    });
+  });
+}
+
+/** Selected batch details and student actions. */
 function BatchOverview({ batch, schedules, scheduleReady, studentCount, roster, rosterLoading, rosterError,
-  saving, onStudents, onRetry }: {
+  saving, onAddStudents, onStudentAttendance, onRemoveStudent, onRetry }: {
   batch: BatchRow;
   schedules: Row[];
   scheduleReady: boolean;
@@ -242,7 +290,9 @@ function BatchOverview({ batch, schedules, scheduleReady, studentCount, roster, 
   rosterLoading: boolean;
   rosterError: string;
   saving: boolean;
-  onStudents: () => void;
+  onAddStudents: () => void;
+  onStudentAttendance: (student: StudentRow) => void;
+  onRemoveStudent: (student: StudentRow) => void;
   onRetry: () => void;
 }) {
   const activeSchedules = schedules.filter(row => !deleted(row));
@@ -251,6 +301,7 @@ function BatchOverview({ batch, schedules, scheduleReady, studentCount, roster, 
   const progress = scheduleReady && total > 0 ? Math.round(conducted * 100 / total) : null;
   const fields: [string, string | number][] = [
     ['Batch Name', batch.batchName],
+    ['Batch ID', batch.batchId],
     ['Topic', String(read(batch, 'topic_name', 'topicName') ?? '—')],
     ['Trainer', String(read(batch, 'employee_name', 'employeeName') ?? '—')],
     ['Branch', String(read(batch, 'branch_name', 'branchName') ?? '—')],
@@ -259,6 +310,9 @@ function BatchOverview({ batch, schedules, scheduleReady, studentCount, roster, 
     ['Timing', String(read(batch, 'batch_time', 'batchTime') ?? '—')],
     ['Students', studentCount ?? '—'],
     ['Lectures Conducted', scheduleReady ? `${conducted} / ${total}` : '—'],
+    ['Playlist Title', String(read(batch, 'playlist_title', 'playlistTitle') ?? '—')],
+    ['Playlist Key', String(read(batch, 'playlist_key', 'playlistKey') ?? '—')],
+    ['Status', deleted(batch) ? 'Deleted' : 'Active'],
   ];
 
   return (
@@ -280,7 +334,7 @@ function BatchOverview({ batch, schedules, scheduleReady, studentCount, roster, 
       <section className="batch-overview-panel" aria-busy={rosterLoading}>
         <header className="batch-overview-heading">
           <h3>Assigned Students</h3>
-          <button type="button" className="batch-secondary" disabled={saving} onClick={onStudents}>Manage Students</button>
+          <button type="button" className="batch-primary batch-text-action" disabled={saving} onClick={onAddStudents}>Add Students</button>
         </header>
         {rosterError ? (
           <div className="batch-overview-message" role="alert">
@@ -290,13 +344,20 @@ function BatchOverview({ batch, schedules, scheduleReady, studentCount, roster, 
         ) : (
           <div className="batch-overview-roster">
             <table className="batch-table batch-overview-table">
-              <thead><tr><th scope="col">#</th><th scope="col">Student Name</th><th scope="col">Registration</th><th scope="col">Course</th></tr></thead>
+              <thead><tr><th scope="col">#</th><th scope="col">Student Name</th><th scope="col">Course</th><th scope="col">Actions</th></tr></thead>
               <tbody>
                 {!rosterLoading && roster.map((student, index) => (
                   <tr key={student.batchStudentId || student.registrationId || index}>
                     <td>{index + 1}</td><td>{student.studentName}</td>
-                    <td>{student.registrationId || '—'}</td>
                     <td>{String(read(student, 'course_name', 'courseName') ?? '—')}</td>
+                    <td>
+                      <div className="batch-student-row-actions">
+                        <button type="button" className="batch-secondary batch-text-action" disabled={saving || student.registrationId <= 0}
+                          onClick={() => onStudentAttendance(student)}>Attendance</button>
+                        <button type="button" className="batch-secondary batch-text-action batch-danger-action" disabled={saving || student.batchStudentId <= 0}
+                          onClick={() => onRemoveStudent(student)}>Remove</button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
                 {(rosterLoading || !roster.length) && (
@@ -355,7 +416,11 @@ export default function BatchManagement() {
   const [editingSessionId, setEditingSessionId] = useState(0);
   const [sessionEditDate, setSessionEditDate] = useState('');
   const [showCreate, setShowCreate] = useState(false);
-  const [detailsBatch, setDetailsBatch] = useState<BatchRow | null>(null);
+  const [studentHistory, setStudentHistory] = useState<{ batch: BatchRow; student: StudentRow } | null>(null);
+  const [studentHistoryRows, setStudentHistoryRows] = useState<StudentLectureAttendance[]>([]);
+  const [studentHistoryLoading, setStudentHistoryLoading] = useState(false);
+  const [studentHistoryError, setStudentHistoryError] = useState('');
+  const studentHistoryVersion = useRef(0);
   const [editingBatchId, setEditingBatchId] = useState(0);
   const [form, setForm] = useState<CreateBatchRequest>(emptyForm());
   const [startTime, setStartTime] = useState('09:00');
@@ -424,7 +489,7 @@ export default function BatchManagement() {
 
   useEffect(() => {
     void load();
-    return () => { loadVersion.current += 1; scheduleVersion.current += 1; };
+    return () => { loadVersion.current += 1; scheduleVersion.current += 1; studentHistoryVersion.current += 1; };
   }, []);
 
   const active = useMemo(() => batches.filter((row) => !deleted(row)), [batches]);
@@ -547,6 +612,19 @@ export default function BatchManagement() {
       }
       setShowCreate(false); setSuccess(editingBatchId ? 'Batch updated successfully.' : 'Batch created successfully.');
       setTab('active'); await load();
+      if (scheduleBatch && editingBatchId === scheduleBatch.batchId) {
+        try {
+          const updated = await batchApi.getById(editingBatchId) as Row;
+          const record = updated?.data ?? updated?.result ?? updated;
+          if (idOf(record) !== editingBatchId || !read(record, 'batch_name', 'batchName')) {
+            throw new Error('Refreshed batch identity could not be verified.');
+          }
+          await viewSchedule({ ...record, batchId: editingBatchId, batchName: String(read(record, 'batch_name', 'batchName')) }, scheduleViewTab);
+        } catch {
+          closeSchedule();
+          setError('Batch updated, but refreshed details could not be verified. Reopen View Details.');
+        }
+      }
     } catch (requestError: any) { setError(apiErrorMessage(requestError, (editingBatchId ? 'Unable to update batch.' : 'Unable to create batch.'))); }
     finally { setSaving(false); }
   }
@@ -554,7 +632,9 @@ export default function BatchManagement() {
   async function removeBatch(row: BatchRow) {
     if (!window.confirm(`Remove batch “${row.batchName}”?`)) return;
     setSaving(true); setError('');
-    try { await batchApi.remove(row.batchId); setSuccess('Batch removed successfully.'); await load(); }
+    try { await batchApi.remove(row.batchId); setSuccess('Batch removed successfully.');
+      if (scheduleBatch?.batchId === row.batchId) closeSchedule();
+      await load(); }
     catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to remove batch.')); }
     finally { setSaving(false); }
   }
@@ -647,8 +727,39 @@ export default function BatchManagement() {
 
   function closeSchedule() {
     scheduleVersion.current += 1;
+    closeStudentHistory();
     setScheduleBatch(null);
     setExpandedAttendanceSession(null);
+  }
+
+  async function viewStudentHistory(batch: BatchRow, student: StudentRow) {
+    if (!Number.isSafeInteger(student.registrationId) || student.registrationId <= 0) return;
+    const version = ++studentHistoryVersion.current;
+    setStudentHistory({ batch, student });
+    setStudentHistoryRows([]);
+    setStudentHistoryError('');
+    setStudentHistoryLoading(true);
+    try {
+      const [lectureRows, sessionRows, recordRows] = await Promise.all([
+        batchScheduleApi.getByBatch(batch.batchId, true),
+        batchScheduleAttendanceApi.getAll(true),
+        scheduleAttendanceApi.getAll(true),
+      ]);
+      if (version !== studentHistoryVersion.current) return;
+      setStudentHistoryRows(studentLectureAttendance(batch.batchId, student.registrationId, lectureRows, sessionRows, recordRows));
+    } catch (cause) {
+      if (version === studentHistoryVersion.current) {
+        setStudentHistoryError(apiErrorMessage(cause, cause instanceof Error && !('response' in cause)
+          ? cause.message : 'Unable to load student attendance.'));
+      }
+    } finally {
+      if (version === studentHistoryVersion.current) setStudentHistoryLoading(false);
+    }
+  }
+
+  function closeStudentHistory() {
+    studentHistoryVersion.current += 1;
+    setStudentHistory(null);
   }
 
   async function generateSchedule(row: BatchRow) {
@@ -768,6 +879,7 @@ export default function BatchManagement() {
       if (!partialFailure) setSuccess(`${successes} students added to ${studentBatch.batchName}.`);
       setStudentBatch(null);
       await load();
+      if (scheduleBatch?.batchId === studentBatch.batchId) await viewSchedule(scheduleBatch, scheduleViewTab);
       if (partialFailure) setError(partialFailure);
       if (assigned.length) {
         void notifyBatchAssignments(assigned, studentBatch.batchName, studentBatch.batchId)
@@ -1048,7 +1160,7 @@ export default function BatchManagement() {
 
   return <section className="batch-page">
     <header className="batch-header"><div><div className="batch-eyebrow">GROUP LEADER / BATCH MANAGEMENT</div><h1>Batch Management</h1><p>Manage active batches, students and class schedules.</p></div>
-      <div className="batch-header-actions"><button className="batch-secondary" type="button" onClick={() => void (scheduleBatch ? viewSchedule(scheduleBatch) : load())} disabled={saving || (scheduleBatch ? loadingSchedule : loading || loadingCounts)}>↻ Refresh</button><button className="batch-primary" type="button" onClick={openCreate} disabled={saving}>＋ New Batch</button></div>
+      <div className="batch-header-actions"><button className="batch-secondary" type="button" onClick={() => void (scheduleBatch ? viewSchedule(scheduleBatch) : load())} disabled={saving || (scheduleBatch ? loadingSchedule : loading || loadingCounts)}>↻ Refresh</button>{!scheduleBatch && <button className="batch-primary" type="button" onClick={openCreate} disabled={saving}>＋ New Batch</button>}</div>
     </header>
     {error && !attendanceBatch && !studentBatch && <AutoDismissAlert className="batch-error" message={error}><button type="button" onClick={() => void load()}>Retry</button></AutoDismissAlert>}
     {success && <div className="batch-success" role="status">{success}</div>}
@@ -1058,7 +1170,14 @@ export default function BatchManagement() {
           <button className="batch-secondary" type="button" onClick={closeSchedule} disabled={saving}>← Back to Batches</button>
           <h2>Batch Details — {scheduleBatch.batchName}</h2>
         </div>
-        <button className="batch-primary" type="button" disabled={saving} onClick={() => void generateSchedule(scheduleBatch)}>Generate Schedule</button>
+        <div className="batch-detail-toolbar" role="group" aria-label="Manage selected batch">
+          <button className="batch-primary batch-text-action" type="button" disabled={saving || loadingSchedule}
+            onClick={() => void openAttendance(scheduleBatch)}>Mark Attendance</button>
+          <button className="batch-secondary batch-text-action" type="button" disabled={saving || loadingSchedule}
+            onClick={() => void openEdit(scheduleBatch)}>Edit Batch / Playlist</button>
+          <button className="batch-secondary batch-text-action batch-danger-action" type="button" disabled={saving}
+            onClick={() => void removeBatch(scheduleBatch)}>Remove Batch</button>
+        </div>
       </div>
       <div className="batch-schedule-tabs" role="group" aria-label="Batch schedule sections">
         {([['schedule', 'Schedule'], ['students', 'Students'], ['sessions', 'Attendance Sessions'], ['records', 'Attendance Records']] as const).map(([tab, label]) => (
@@ -1080,14 +1199,21 @@ export default function BatchManagement() {
           rosterLoading={overviewRosterLoading}
           rosterError={overviewRosterError}
           saving={saving}
-          onStudents={() => void viewSchedule(scheduleBatch, 'students')}
+          onAddStudents={() => void openAddStudents(scheduleBatch)}
+          onStudentAttendance={student => void viewStudentHistory(scheduleBatch, student)}
+          onRemoveStudent={student => void removeStudent(student)}
           onRetry={() => void viewSchedule(scheduleBatch, 'schedule')}
         />
       )}
       {scheduleViewTab === 'schedule' && (
         <div className="batch-table-heading batch-schedule-section-heading">
           <h2>Batch Schedule</h2>
-          {scheduleCounts.schedule !== undefined && <span className="batch-count">{scheduleCounts.schedule} lectures</span>}
+          <div className="batch-detail-toolbar">
+            {scheduleCounts.schedule !== undefined && <span className="batch-count">{scheduleCounts.schedule} lectures</span>}
+            <button className="batch-secondary batch-text-action" type="button"
+              disabled={saving || loadingSchedule || Boolean(scheduleError)}
+              onClick={() => void generateSchedule(scheduleBatch)}>Generate Schedule</button>
+          </div>
         </div>
       )}
       {loadingSchedule && <p className="batch-empty" role="status">Loading batch section…</p>}
@@ -1103,10 +1229,20 @@ export default function BatchManagement() {
       </tbody></table></div>}
       {editingScheduleId > 0 && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setEditingScheduleId(0)}><form onSubmit={submitScheduleEdit} className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="schedule-edit-title" onMouseDown={(event) => event.stopPropagation()}><header><h2 id="schedule-edit-title">Update Schedule</h2><button type="button" aria-label="Close schedule editor" onClick={() => setEditingScheduleId(0)}>×</button></header><div className="batch-form-grid"><label>Actual Date<input type="date" value={dateInput(scheduleEdit.actual_date)} onChange={(e) => setScheduleEdit({ ...scheduleEdit, actual_date: e.target.value ? batchDatePayload(e.target.value) : null })}/></label><label>Status<input value={String(scheduleEdit.status ?? '')} onChange={(e) => setScheduleEdit({ ...scheduleEdit, status: e.target.value })}/></label></div><footer><button type="button" className="batch-secondary" onClick={() => setEditingScheduleId(0)}>Cancel</button><button type="submit" className="batch-primary" disabled={saving}>Update</button></footer></form></div>, document.body)}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'students' && <>
-      <div className="batch-table-heading batch-schedule-section-heading"><div><h2>Assigned Students</h2><p>Students currently assigned to this batch</p></div><span className="batch-count">{roster.length} students</span></div>
-      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>#</th><th>Student</th><th>Registration ID</th><th>Action</th></tr></thead><tbody>{roster.map((student, index) => <tr key={student.batchStudentId}><td>{index + 1}</td><td>{student.studentName}</td><td>{student.registrationId}</td><td><BatchActionButtons label={`Actions for ${student.studentName}`} disabled={saving} actions={[
-          { label: 'Remove from batch', icon: 'person-dash', danger: true, onSelect: () => void removeStudent(student) },
-        ]} /></td></tr>)}{!roster.length && <tr><td colSpan={4} className="batch-empty">No students assigned.</td></tr>}</tbody></table></div>
+      <div className="batch-table-heading batch-schedule-section-heading">
+        <h2>Assigned Students</h2>
+        <div className="batch-detail-toolbar">
+          <span className="batch-count">{roster.length} students</span>
+          <button type="button" className="batch-primary batch-text-action" disabled={saving}
+            onClick={() => void openAddStudents(scheduleBatch)}>Add Students</button>
+        </div>
+      </div>
+      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>#</th><th>Student</th><th>Registration ID</th><th>Action</th></tr></thead><tbody>{roster.map((student, index) => <tr key={student.batchStudentId}><td>{index + 1}</td><td>{student.studentName}</td><td>{student.registrationId}</td><td><div className="batch-student-row-actions">
+          <button type="button" className="batch-secondary batch-text-action" disabled={saving || student.registrationId <= 0}
+            onClick={() => void viewStudentHistory(scheduleBatch, student)}>Attendance</button>
+          <button type="button" className="batch-secondary batch-text-action batch-danger-action" disabled={saving || student.batchStudentId <= 0}
+            onClick={() => void removeStudent(student)}>Remove</button>
+        </div></td></tr>)}{!roster.length && <tr><td colSpan={4} className="batch-empty">No students assigned.</td></tr>}</tbody></table></div>
       </>}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'sessions' && <>
       <div className="batch-table-heading batch-schedule-section-heading"><div><h2>Attendance Sessions</h2><p>Attendance session records for this batch</p></div><span className="batch-count">{attendanceSessions.length} sessions</span></div>
@@ -1250,17 +1386,15 @@ export default function BatchManagement() {
                   </td>
                   <td role="cell" data-label="Action">
                     <div className="batch-list-action-cell">
-                      <BatchActionButtons label={`Actions for batch ${row.batchName}`} labelled disabled={saving} actions={tab === 'active' ? [
-                        { label: 'View schedule', icon: 'calendar-week', onSelect: () => void viewSchedule(row) },
-                        { label: 'Add students', icon: 'person-plus', onSelect: () => void openAddStudents(row) },
-                        { label: 'Attendance', icon: 'clipboard-check', onSelect: () => void openAttendance(row) },
-                        { label: 'View details', icon: 'eye', onSelect: () => setDetailsBatch(row) },
-                        { label: 'Generate schedule', icon: 'calendar-plus', onSelect: () => void generateSchedule(row) },
-                        { label: 'Edit batch', icon: 'pencil-square', onSelect: () => void openEdit(row) },
-                        { label: 'Remove batch', icon: 'trash', danger: true, onSelect: () => void removeBatch(row) },
-                      ] : [
-                        { label: 'Restore batch', icon: 'arrow-counterclockwise', onSelect: () => void restoreBatch(row) },
-                      ]} />
+                      {tab === 'active' ? (
+                        <button type="button" className="batch-primary batch-list-view-button" disabled={saving}
+                          onClick={() => void viewSchedule(row, 'schedule')}>
+                          <i className="bi bi-eye" aria-hidden="true" /> View Details
+                        </button>
+                      ) : (
+                        <button type="button" className="batch-secondary batch-list-view-button" disabled={saving}
+                          onClick={() => void restoreBatch(row)}>Restore</button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -1278,26 +1412,52 @@ export default function BatchManagement() {
         {!loading && <TablePagination {...pagination} label="batches" />}
       </section>
     </>}
-    {detailsBatch && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setDetailsBatch(null)}>
-      <section className="batch-modal batch-modal-details" role="dialog" aria-modal="true" aria-labelledby="batch-details-title" onMouseDown={(event) => event.stopPropagation()}>
-        <header><div><h2 id="batch-details-title">Batch Details</h2><p className="batch-modal-subtitle">Complete overview for {detailsBatch.batchName}</p></div><button type="button" aria-label="Close batch details" onClick={() => setDetailsBatch(null)}>×</button></header>
-        <dl className="batch-detail-grid">
-          <div><dt>Batch Name</dt><dd>{detailsBatch.batchName}</dd></div>
-          <div><dt>Batch ID</dt><dd>{detailsBatch.batchId}</dd></div>
-          <div><dt>Topic</dt><dd>{String(read(detailsBatch, 'topic_name', 'topicName') ?? '—')}</dd></div>
-          <div><dt>Trainer</dt><dd>{String(read(detailsBatch, 'employee_name', 'employeeName') ?? '—')}</dd></div>
-          <div><dt>Branch</dt><dd>{String(read(detailsBatch, 'branch_name', 'branchName') ?? '—')}</dd></div>
-          <div><dt>Students</dt><dd>{loadingCounts ? 'Loading…' : counts[detailsBatch.batchId] ?? 'Not available'}</dd></div>
-          <div><dt>Start Date</dt><dd>{formatBatchDate(read(detailsBatch, 'start_date', 'startDate'))}</dd></div>
-          <div><dt>End Date</dt><dd>{formatBatchDate(read(detailsBatch, 'end_date', 'endDate'))}</dd></div>
-          <div><dt>Batch Time</dt><dd>{String(read(detailsBatch, 'batch_time', 'batchTime') ?? '—')}</dd></div>
-          <div><dt>Status</dt><dd>{deleted(detailsBatch) ? 'Deleted' : 'Active'}</dd></div>
-          <div><dt>Playlist Title</dt><dd>{String(read(detailsBatch, 'playlist_title', 'playlistTitle') ?? '—')}</dd></div>
-          <div><dt>Playlist Key</dt><dd>{String(read(detailsBatch, 'playlist_key', 'playlistKey') ?? '—')}</dd></div>
-        </dl>
-        <footer><button className="batch-secondary" type="button" onClick={() => setDetailsBatch(null)}>Close</button></footer>
-      </section>
-    </div>, document.body)}
+    {studentHistory && createPortal(
+      <div className="batch-modal-backdrop" onMouseDown={event => {
+        if (event.target === event.currentTarget) closeStudentHistory();
+      }}>
+        <section className="batch-modal batch-modal-student-history" role="dialog" aria-modal="true" aria-labelledby="batch-history-title">
+          <header>
+            <div>
+              <h2 id="batch-history-title">Student Attendance — {studentHistory.student.studentName}</h2>
+              <p className="batch-modal-subtitle">{studentHistory.batch.batchName}</p>
+            </div>
+            <button type="button" aria-label="Close student attendance" onClick={closeStudentHistory}>×</button>
+          </header>
+          {studentHistoryError ? (
+            <div className="batch-error" role="alert">{studentHistoryError}
+              <button type="button" onClick={() => void viewStudentHistory(studentHistory.batch, studentHistory.student)}>Retry</button>
+            </div>
+          ) : studentHistoryLoading ? (
+            <p className="batch-empty" role="status">Loading student attendance…</p>
+          ) : (
+            <>
+              <div className="batch-history-summary">
+                <span>Present: <strong>{studentHistoryRows.filter(row => row.status === 'Present').length}</strong></span>
+                <span>Absent: <strong>{studentHistoryRows.filter(row => row.status === 'Absent').length}</strong></span>
+                <span>Not marked: <strong>{studentHistoryRows.filter(row => row.status === 'Not marked').length}</strong></span>
+              </div>
+              <div className="batch-table-scroll batch-history-scroll">
+                <table className="batch-table batch-history-table">
+                  <thead><tr><th>#</th><th>Content / Topic</th><th>Expected Date</th><th>Actual Date</th><th>Attendance</th></tr></thead>
+                  <tbody>
+                    {studentHistoryRows.map((row, index) => (
+                      <tr key={row.key}>
+                        <td>{index + 1}</td><td>{row.topic}</td><td>{row.expectedDate}</td><td>{row.actualDate}</td>
+                        <td><span className={row.status === 'Not marked' ? 'batch-history-unmarked' :
+                          `batch-attendance-badge ${row.status === 'Present' ? 'is-present' : 'is-absent'}`}>{row.status}</span></td>
+                      </tr>
+                    ))}
+                    {!studentHistoryRows.length && <tr><td colSpan={5} className="batch-empty">No lectures found for this batch.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          <footer><button type="button" className="batch-secondary" onClick={closeStudentHistory}>Close</button></footer>
+        </section>
+      </div>, document.body
+    )}
     {showCreate && createPortal(<div className="batch-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShowCreate(false); }}><section className="batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-form-title"><header><h2 id="batch-form-title">{editingBatchId ? 'Edit Batch' : 'New Batch'}</h2><button type="button" aria-label="Close batch form" disabled={saving} onClick={() => setShowCreate(false)}>×</button></header><form onSubmit={submitBatch}>
       {loadingOptions && <p role="status">Loading topics, trainers and branches…</p>}
       {optionError && <AutoDismissAlert className="batch-error" message={optionError}><button type="button" onClick={loadBatchOptions}>Retry</button></AutoDismissAlert>}

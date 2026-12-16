@@ -1014,29 +1014,6 @@ html[data-theme="dark"] .batch-attendance-badge.is-absent {
   letter-spacing: normal;
 }
 
-.batch-list-table th:nth-child(2) { width: 13%; }
-.batch-list-table th:nth-child(3) { width: 10%; }
-.batch-list-table th:nth-child(4) { width: 11%; }
-.batch-list-table th:nth-child(7) { width: 13%; }
-.batch-list-table th:nth-child(8) { width: 6%; }
-.batch-list-table th:nth-child(9) { width: 24%; }
-
-.ciit-content .batch-list-table .batch-labelled-actions button.is-labelled {
-  flex: 0 1 auto;
-  width: auto;
-  max-width: 100%;
-  min-height: 26px;
-  gap: 4px;
-  padding: 3px 6px;
-  font-size: 10px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.batch-labelled-actions .is-labelled span {
-  min-width: 0;
-}
-
 .ciit-content .batch-page .batch-direct-actions button {
   min-height: 26px;
   border-radius: 5px;
@@ -1298,4 +1275,122 @@ html[data-theme="dark"] .batch-detail-grid > div {
   .ciit-content .batch-page .batch-list-table tbody td[data-label="Action"] {
     grid-column: 1 / -1;
   }
+}
+
+/* List navigation uses text buttons, not the fixed-width icon action group. */
+.batch-list-table th:nth-child(1) { width: 3%; }
+.batch-list-table th:nth-child(2) { width: 16%; }
+.batch-list-table th:nth-child(3) { width: 13%; }
+.batch-list-table th:nth-child(4) { width: 15%; }
+.batch-list-table th:nth-child(5),
+.batch-list-table th:nth-child(6) { width: 10%; }
+.batch-list-table th:nth-child(7) { width: 14%; }
+.batch-list-table th:nth-child(8) { width: 6%; }
+.batch-list-table th:nth-child(9) { width: 13%; }
+
+.batch-list-action-cell {
+  align-items: center;
+  justify-content: center;
+}
+
+.batch-list-view-button,
+.batch-text-action {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.batch-list-view-button { box-shadow: none; }
+
+.batch-detail-toolbar,
+.batch-student-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.batch-danger-action {
+  border-color: #e6a3ac;
+  color: #b42335;
+}
+
+html[data-theme="dark"] .batch-danger-action {
+  border-color: rgba(244, 114, 182, .3);
+  color: #fecdd3;
+  background: rgba(159, 18, 57, .12);
+}
+
+.batch-page .batch-schedule-heading {
+  align-items: center;
+  gap: 10px;
+}
+
+.ciit-content .batch-page .batch-overview-table td:last-child {
+  width: 1%;
+}
+
+.batch-modal-student-history {
+  width: min(850px, calc(100vw - 36px));
+}
+
+.batch-history-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 10px 15px;
+  color: var(--batch-text);
+  font-size: 11px;
+}
+
+.batch-history-scroll {
+  max-height: min(55dvh, 450px);
+  overflow: auto;
+}
+
+.batch-history-table { min-width: 540px; }
+
+.batch-history-table th,
+.batch-history-table td {
+  padding: 6px 8px;
+  font-size: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.batch-history-table th {
+  font-size: 12px;
+  text-transform: none;
+}
+
+.batch-history-unmarked {
+  color: var(--batch-muted);
+  white-space: nowrap;
+}
+
+@container batch-list (max-width: 950px) and (min-width: 620px) {
+  .batch-list-view-button {
+    gap: 0;
+    font-size: 10px;
+    padding-inline: 5px;
+  }
+
+  .batch-list-view-button i { display: none; }
+  .batch-list-table th:nth-child(9) { width: 15%; }
+  .batch-list-table th:nth-child(4) { width: 13%; }
+}
+
+@container batch-list (max-width: 619px) {
+  .batch-list-action-cell { justify-content: flex-start; }
 }
