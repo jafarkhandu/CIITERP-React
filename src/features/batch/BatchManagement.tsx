@@ -34,26 +34,33 @@ function BatchActionButtons({
   actions,
   label,
   disabled = false,
+  labelled = false,
 }: {
   actions: BatchAction[];
   label: string;
   disabled?: boolean;
+  labelled?: boolean;
 }) {
   return (
-    <div className="batch-actions batch-direct-actions" role="group" aria-label={label}>
-      {actions.map((action) => (
-        <button
-          key={action.label}
-          type="button"
-          className={action.danger ? 'remove' : action.icon === 'arrow-counterclockwise' ? 'restore' : undefined}
-          title={action.label}
-          aria-label={action.label}
-          disabled={disabled || Boolean(action.disabled)}
-          onClick={action.onSelect}
-        >
-          <i className={`bi bi-${action.icon}`} aria-hidden="true" />
-        </button>
-      ))}
+    <div className={`batch-actions batch-direct-actions${labelled ? ' batch-labelled-actions' : ''}`} role="group" aria-label={label}>
+      {actions.map((action) => {
+        const showLabel = labelled && ['calendar-week', 'person-plus', 'arrow-counterclockwise'].includes(action.icon);
+        const tone = action.danger ? 'remove' : action.icon === 'arrow-counterclockwise' ? 'restore' : '';
+        return (
+          <button
+            key={action.label}
+            type="button"
+            className={[tone, showLabel ? 'is-labelled' : ''].filter(Boolean).join(' ') || undefined}
+            title={action.label}
+            aria-label={action.label}
+            disabled={disabled || Boolean(action.disabled)}
+            onClick={action.onSelect}
+          >
+            <i className={`bi bi-${action.icon}`} aria-hidden="true" />
+            {showLabel && <span>{action.label}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -224,6 +231,96 @@ async function notifyBatchAssignments(assigned: RegistrationRow[], batchName: st
   return { requested: requests.length, missing: assigned.length - requests.length, failed };
 }
 
+/** Present the same batch metadata as the legacy Batch Details view, using current ERP data. */
+function BatchOverview({ batch, schedules, scheduleReady, studentCount, roster, rosterLoading, rosterError,
+  saving, onStudents, onRetry }: {
+  batch: BatchRow;
+  schedules: Row[];
+  scheduleReady: boolean;
+  studentCount: number | null | undefined;
+  roster: StudentRow[];
+  rosterLoading: boolean;
+  rosterError: string;
+  saving: boolean;
+  onStudents: () => void;
+  onRetry: () => void;
+}) {
+  const activeSchedules = schedules.filter(row => !deleted(row));
+  const conducted = activeSchedules.filter(row => String(read(row, 'status') ?? '').trim().toLowerCase() === 'conducted').length;
+  const total = activeSchedules.length;
+  const progress = scheduleReady && total > 0 ? Math.round(conducted * 100 / total) : null;
+  const fields: [string, string | number][] = [
+    ['Batch Name', batch.batchName],
+    ['Topic', String(read(batch, 'topic_name', 'topicName') ?? '—')],
+    ['Trainer', String(read(batch, 'employee_name', 'employeeName') ?? '—')],
+    ['Branch', String(read(batch, 'branch_name', 'branchName') ?? '—')],
+    ['Start Date', formatBatchDate(read(batch, 'start_date', 'startDate'))],
+    ['End Date', formatBatchDate(read(batch, 'end_date', 'endDate'))],
+    ['Timing', String(read(batch, 'batch_time', 'batchTime') ?? '—')],
+    ['Students', studentCount ?? '—'],
+    ['Lectures Conducted', scheduleReady ? `${conducted} / ${total}` : '—'],
+  ];
+
+  return (
+    <div className="batch-overview-layout">
+      <section className="batch-overview-panel">
+        <header className="batch-overview-heading"><h3>Batch Details</h3></header>
+        <dl className="batch-overview-fields">
+          {fields.map(([label, value]) => (
+            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+          ))}
+        </dl>
+        {progress !== null && (
+          <div className="batch-overview-progress">
+            <div><span>Lecture completion</span><strong>{progress}%</strong></div>
+            <progress max={100} value={progress} aria-label="Lecture completion" />
+          </div>
+        )}
+      </section>
+      <section className="batch-overview-panel" aria-busy={rosterLoading}>
+        <header className="batch-overview-heading">
+          <h3>Assigned Students</h3>
+          <button type="button" className="batch-secondary" disabled={saving} onClick={onStudents}>Manage Students</button>
+        </header>
+        {rosterError ? (
+          <div className="batch-overview-message" role="alert">
+            {rosterError}{' '}
+            <button type="button" className="batch-secondary" disabled={saving || rosterLoading} onClick={onRetry}>Retry</button>
+          </div>
+        ) : (
+          <div className="batch-overview-roster">
+            <table className="batch-table batch-overview-table">
+              <thead><tr><th scope="col">#</th><th scope="col">Student Name</th><th scope="col">Registration</th><th scope="col">Course</th></tr></thead>
+              <tbody>
+                {!rosterLoading && roster.map((student, index) => (
+                  <tr key={student.batchStudentId || student.registrationId || index}>
+                    <td>{index + 1}</td><td>{student.studentName}</td>
+                    <td>{student.registrationId || '—'}</td>
+                    <td>{String(read(student, 'course_name', 'courseName') ?? '—')}</td>
+                  </tr>
+                ))}
+                {(rosterLoading || !roster.length) && (
+                  <tr><td colSpan={4} className="batch-empty">{rosterLoading ? 'Loading assigned students…' : 'No students assigned.'}</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function mapBatchRoster(rows: Row[]): StudentRow[] {
+  return rows.map(item => ({
+    ...item,
+    batchStudentId: Number(read(item, 'batch_student_id', 'batchStudentId', 'id') ?? 0),
+    registrationId: Number(read(item, 'registration_id', 'registrationId') ?? 0),
+    studentName: String(read(item, 'student_name', 'studentName', 'candidateName', 'name') ?? 'Student'),
+    isPresent: true,
+  }));
+}
+
 export default function BatchManagement() {
   const [batches, setBatches] = useState<BatchRow[]>([]);
   const [counts, setCounts] = useState<Record<number, number | null>>({});
@@ -248,6 +345,8 @@ export default function BatchManagement() {
   const scheduleVersion = useRef(0);
   const [schedules, setSchedules] = useState<Row[]>([]);
   const [roster, setRoster] = useState<StudentRow[]>([]);
+  const [overviewRosterLoading, setOverviewRosterLoading] = useState(false);
+  const [overviewRosterError, setOverviewRosterError] = useState('');
   const [attendanceSessions, setAttendanceSessions] = useState<Row[]>([]);
   const [studentAttendanceRecords, setStudentAttendanceRecords] = useState<Row[]>([]);
   const [attendanceNames, setAttendanceNames] = useState<Map<number, string>>(() => new Map());
@@ -475,6 +574,27 @@ export default function BatchManagement() {
     setScheduleBatch(row); setScheduleViewTab(tab);
     setEditingScheduleId(0); setEditingSessionId(0); setError(''); setScheduleError('');
     setLoadingSchedule(true);
+    setOverviewRosterLoading(tab === 'schedule');
+    setOverviewRosterError('');
+    if (tab === 'schedule') {
+      setRoster([]);
+      // The reference layout shows students alongside batch details. Keep this
+      // read independent so a roster error never blocks the existing schedule.
+      void batchStudentApi.getByBatch(row.batchId, true).then(
+        studentRows => {
+          if (version !== scheduleVersion.current) return;
+          setRoster(mapBatchRoster(studentRows));
+          setScheduleCounts(previous => ({ ...previous, students: studentRows.length }));
+        },
+        cause => {
+          if (version !== scheduleVersion.current) return;
+          setOverviewRosterError(apiErrorMessage(cause, 'Unable to load assigned students.'));
+          setScheduleCounts(previous => ({ ...previous, students: undefined }));
+        },
+      ).finally(() => {
+        if (version === scheduleVersion.current) setOverviewRosterLoading(false);
+      });
+    }
     try {
       let count: number;
       if (tab === 'schedule') {
@@ -485,13 +605,7 @@ export default function BatchManagement() {
       } else if (tab === 'students') {
         const studentRows = await batchStudentApi.getByBatch(row.batchId);
         if (version !== scheduleVersion.current) return;
-        setRoster(studentRows.map((item) => ({
-          ...item,
-          batchStudentId: Number(read(item, 'batch_student_id', 'batchStudentId', 'id') ?? 0),
-          registrationId: Number(read(item, 'registration_id', 'registrationId') ?? 0),
-          studentName: String(read(item, 'student_name', 'studentName', 'candidateName', 'name') ?? 'Student'),
-          isPresent: true,
-        })));
+        setRoster(mapBatchRoster(studentRows));
         count = studentRows.length;
       } else {
         const [scheduleRows, allSessions, allAttendance, batchRoster] = await Promise.all([
@@ -942,7 +1056,7 @@ export default function BatchManagement() {
       <div className="batch-table-heading batch-schedule-heading">
         <div>
           <button className="batch-secondary" type="button" onClick={closeSchedule} disabled={saving}>← Back to Batches</button>
-          <h2>Schedule — {scheduleBatch.batchName}</h2>
+          <h2>Batch Details — {scheduleBatch.batchName}</h2>
         </div>
         <button className="batch-primary" type="button" disabled={saving} onClick={() => void generateSchedule(scheduleBatch)}>Generate Schedule</button>
       </div>
@@ -954,6 +1068,28 @@ export default function BatchManagement() {
           </button>
         ))}
       </div>
+      {scheduleViewTab === 'schedule' && (
+        <BatchOverview
+          batch={scheduleBatch}
+          schedules={schedules}
+          scheduleReady={!loadingSchedule && !scheduleError}
+          studentCount={overviewRosterLoading || overviewRosterError
+            ? loadingCounts ? undefined : counts[scheduleBatch.batchId]
+            : roster.filter(student => !deleted(student)).length}
+          roster={roster.filter(student => !deleted(student))}
+          rosterLoading={overviewRosterLoading}
+          rosterError={overviewRosterError}
+          saving={saving}
+          onStudents={() => void viewSchedule(scheduleBatch, 'students')}
+          onRetry={() => void viewSchedule(scheduleBatch, 'schedule')}
+        />
+      )}
+      {scheduleViewTab === 'schedule' && (
+        <div className="batch-table-heading batch-schedule-section-heading">
+          <h2>Batch Schedule</h2>
+          {scheduleCounts.schedule !== undefined && <span className="batch-count">{scheduleCounts.schedule} lectures</span>}
+        </div>
+      )}
       {loadingSchedule && <p className="batch-empty" role="status">Loading batch section…</p>}
       {scheduleError && <AutoDismissAlert className="batch-error" message={scheduleError}><button type="button" onClick={() => void viewSchedule(scheduleBatch, scheduleViewTab)}>Retry</button></AutoDismissAlert>}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'schedule' && <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table"><thead><tr><th>#</th><th>Content / Topic</th><th>Expected Date</th><th>Actual Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>
@@ -1114,7 +1250,7 @@ export default function BatchManagement() {
                   </td>
                   <td role="cell" data-label="Action">
                     <div className="batch-list-action-cell">
-                      <BatchActionButtons label={`Actions for batch ${row.batchName}`} disabled={saving} actions={tab === 'active' ? [
+                      <BatchActionButtons label={`Actions for batch ${row.batchName}`} labelled disabled={saving} actions={tab === 'active' ? [
                         { label: 'View schedule', icon: 'calendar-week', onSelect: () => void viewSchedule(row) },
                         { label: 'Add students', icon: 'person-plus', onSelect: () => void openAddStudents(row) },
                         { label: 'Attendance', icon: 'clipboard-check', onSelect: () => void openAttendance(row) },
@@ -1145,7 +1281,7 @@ export default function BatchManagement() {
     {detailsBatch && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setDetailsBatch(null)}>
       <section className="batch-modal batch-modal-details" role="dialog" aria-modal="true" aria-labelledby="batch-details-title" onMouseDown={(event) => event.stopPropagation()}>
         <header><div><h2 id="batch-details-title">Batch Details</h2><p className="batch-modal-subtitle">Complete overview for {detailsBatch.batchName}</p></div><button type="button" aria-label="Close batch details" onClick={() => setDetailsBatch(null)}>×</button></header>
-        <div className="batch-detail-grid">
+        <dl className="batch-detail-grid">
           <div><dt>Batch Name</dt><dd>{detailsBatch.batchName}</dd></div>
           <div><dt>Batch ID</dt><dd>{detailsBatch.batchId}</dd></div>
           <div><dt>Topic</dt><dd>{String(read(detailsBatch, 'topic_name', 'topicName') ?? '—')}</dd></div>
@@ -1158,7 +1294,7 @@ export default function BatchManagement() {
           <div><dt>Status</dt><dd>{deleted(detailsBatch) ? 'Deleted' : 'Active'}</dd></div>
           <div><dt>Playlist Title</dt><dd>{String(read(detailsBatch, 'playlist_title', 'playlistTitle') ?? '—')}</dd></div>
           <div><dt>Playlist Key</dt><dd>{String(read(detailsBatch, 'playlist_key', 'playlistKey') ?? '—')}</dd></div>
-        </div>
+        </dl>
         <footer><button className="batch-secondary" type="button" onClick={() => setDetailsBatch(null)}>Close</button></footer>
       </section>
     </div>, document.body)}
@@ -1180,7 +1316,7 @@ export default function BatchManagement() {
       <div className="batch-modal-backdrop" onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) setStudentBatch(null);
       }}>
-        <section className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="batch-students-title">
+        <section className="batch-modal batch-modal-student-picker" role="dialog" aria-modal="true" aria-labelledby="batch-students-title">
           <header>
             <h2 id="batch-students-title">Add Students — {studentBatch.batchName}</h2>
             <button type="button" aria-label="Close add students" disabled={saving} onClick={() => setStudentBatch(null)}>×</button>
@@ -1198,8 +1334,8 @@ export default function BatchManagement() {
               placeholder="Search name, registration, email or mobile"
               disabled={registrationLoading || Boolean(registrationLoadError) || saving}
               value={registrationSearch} onChange={(e) => setRegistrationSearch(e.target.value)} />
-            <div className="batch-student-selection" style={{ maxHeight: 360, overflow: 'auto', margin: '12px 0' }}>
-              <label>
+            <div className="batch-student-selection batch-picker-grid">
+              <label className="batch-picker-select-all">
                 <input type="checkbox"
                   disabled={saving || Boolean(registrationLoadError) || !filteredRegistrations.length}
                   checked={filteredRegistrations.length > 0 && filteredRegistrations.every((item) => item.selected)}
@@ -1208,12 +1344,15 @@ export default function BatchManagement() {
                 {' '}Select all matching ({filteredRegistrations.length})
               </label>
               {registrationPage.pageRows.map((item) => (
-                <label key={item.registrationId} style={{ display: 'block', padding: 8 }}>
+                <label key={item.registrationId} className="batch-picker-option">
                   <input type="checkbox" disabled={saving || Boolean(registrationLoadError)}
                     checked={item.selected}
                     onChange={(e) => setRegistrations((previous) => previous.map((entry) =>
                       entry.registrationId === item.registrationId ? { ...entry, selected: e.target.checked } : entry))} />
-                  {' '}{item.studentName} — Reg #{item.registrationId}{' '}{String(read(item, 'courseName', 'course_name') ?? '')}
+                  <span className="batch-picker-student">
+                    <strong>{item.studentName}</strong>
+                    <small>Reg #{item.registrationId}{' · '}{String(read(item, 'courseName', 'course_name') ?? '—')}</small>
+                  </span>
                 </label>
               ))}
               {registrationLoading ? <p role="status">Loading eligible registrations…</p>
