@@ -7,6 +7,7 @@ import { trainerApi } from '@/api/studentApi';
 import { TablePagination, useTablePage } from '@/components/TablePagination';
 import { emailAddressFrom, sendUniqueAutomaticEmails } from '@/core/notifications/automaticEmail';
 import { localToday } from '@/core/validation/dateOfBirth';
+import { calendarInput } from '@/core/validation/editValues';
 import { permissionService, PERMISSIONS } from '@/core/services/permissionService';
 import { usePermissionVersion } from '@/core/auth/hooks';
 import { readSavedAttendance, type SavedAttendance } from './trainerAttendanceRecords';
@@ -44,6 +45,7 @@ function TrainerBatch({ batchId }: { batchId: number }) {
   const [selectedSchedule, setSelectedSchedule] = useState<Row | null>(null);
   const [attendanceDate, setAttendanceDate] = useState(localToday);
   const [studentSearch, setStudentSearch] = useState('');
+  const [batchTab, setBatchTab] = useState<'schedule' | 'students'>('schedule');
   const [pending, setPending] = useState(initialPending);
   const [failedSources, setFailedSources] = useState<BatchSource[]>([]);
   const [sourceErrors, setSourceErrors] = useState<Partial<Record<BatchSource, string>>>({});
@@ -122,7 +124,21 @@ function TrainerBatch({ batchId }: { batchId: number }) {
     setSavedAttendanceError('');
     setError('');
     try {
-      const roster = submittedRoster ?? await trainerApi.getBatchStudents(batchId);
+      const [roster, scoped] = await Promise.all([
+        submittedRoster ? Promise.resolve(submittedRoster) : trainerApi.getBatchStudents(batchId),
+        trainerApi.getAttendanceRosterResponse(scheduleId).then(
+          response => ({ response }),
+          () => ({ response: undefined }),
+        ),
+      ]);
+      const topic = text(schedule, 'topicName');
+      const expectedDate = calendarInput(text(schedule, 'expectedDate'));
+      const lecture = {
+        id: scheduleId, topic, expectedDate,
+        unique: Boolean(topic && expectedDate) && schedules.filter(item =>
+          text(item, 'topicName').trim().toLowerCase() === topic.trim().toLowerCase() &&
+          calendarInput(text(item, 'expectedDate')) === expectedDate).length === 1,
+      };
       if (version !== attendanceVersion.current) return;
       const unique = new Map<number, Row>();
       for (const student of roster) {
@@ -140,12 +156,23 @@ function TrainerBatch({ batchId }: { batchId: number }) {
         if (version !== attendanceVersion.current) return;
         const chunk = await Promise.all(entries.slice(offset, offset + 5).map(async ([registrationId, student]) => {
           const studentName = text(student, 'studentName', 'student_name', 'name') || 'Student';
+          let lookupError = '';
           try {
             const response = await trainerApi.getStudentAttendanceDetails(registrationId, batchId);
-            return { registrationId, studentName, records: readSavedAttendance(response, registrationId, batchId, scheduleId) };
+            const records = readSavedAttendance(response, registrationId, batchId, lecture);
+            if (records.length) return { registrationId, studentName, records };
           } catch (cause) {
-            return { registrationId, studentName, records: [], error: apiErrorMessage(cause, 'Unable to load saved attendance.') };
+            lookupError = apiErrorMessage(cause, 'Saved attendance could not be verified.');
           }
+          if (scoped.response !== undefined) {
+            try {
+              const records = readSavedAttendance(scoped.response, registrationId, batchId, lecture, true);
+              if (records.length) return { registrationId, studentName, records };
+            } catch {
+              // An unverified roster must never override an attendance lookup failure.
+            }
+          }
+          return { registrationId, studentName, records: [], error: lookupError || undefined };
         }));
         results.push(...chunk);
       }
@@ -212,20 +239,40 @@ function TrainerBatch({ batchId }: { batchId: number }) {
     <div className="trainer-page-heading d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3"><div><span className="trainer-eyebrow">TRAINING WORKSPACE</span><h2 className="h3 mb-1">{text(details, 'batchName', 'batch_name', 'name') || 'Batch Details'}</h2><p className="text-muted mb-0">{text(details, 'courseName', 'course_name', 'course')}</p></div><button className="btn btn-outline-primary" disabled={loading || saving} onClick={() => { setSuccess(''); void loadBatch(); }}><i className="bi bi-arrow-clockwise me-1" />Refresh</button></div>
     {error && <div className="alert alert-danger" role="alert">{error}</div>}{success && <div className="alert alert-success" role="status">{success}</div>}
     {failedSources.length > 0 && <AutoDismissAlert className="alert alert-warning" role="status" message={[...new Set(failedSources.map(source => sourceErrors[source] || `Unable to load batch ${source}.`))].join(' ')} />}
-    <div className="row g-3 align-items-start">
-      <div className="col-lg-6"><div className="card trainer-panel-card" aria-busy={pending.students}><div className="card-header bg-white d-flex justify-content-between align-items-center"><h3 className="h6 mb-0">Students</h3><input className="form-control form-control-sm" style={{maxWidth:220}} value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Search students" /></div><div className="table-responsive"><table className="table table-hover mb-0"><thead className="table-light"><tr><th>Student</th><th>Registration</th><th>Mobile</th></tr></thead><tbody>
+    {!selectedSchedule && (
+      <div className="d-flex gap-2 mb-2" aria-label="Batch sections">
+        <button type="button" className={`btn btn-sm ${batchTab === 'schedule' ? 'btn-primary' : 'btn-outline-primary'}`}
+          aria-pressed={batchTab === 'schedule'} onClick={() => setBatchTab('schedule')}>Batch Schedule</button>
+        <button type="button" className={`btn btn-sm ${batchTab === 'students' ? 'btn-primary' : 'btn-outline-primary'}`}
+          aria-pressed={batchTab === 'students'} onClick={() => setBatchTab('students')}>Students</button>
+      </div>
+    )}
+    {!selectedSchedule && batchTab === 'students' && <div className="card trainer-panel-card" aria-busy={pending.students}><div className="card-header bg-white d-flex justify-content-between align-items-center"><h3 className="h6 mb-0">Students</h3><input className="form-control form-control-sm" style={{maxWidth:220}} value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Search students" /></div><div className="table-responsive"><table className="table table-hover mb-0"><thead className="table-light"><tr><th>Student</th><th>Registration</th><th>Mobile</th></tr></thead><tbody>
         {!pending.students && !studentsFailed && studentPage.pageRows.map((student, index) => <tr key={number(student, 'registrationId') || index}><td>{text(student, 'studentName')}</td><td>{text(student, 'registrationId') || '—'}</td><td>{text(student, 'mobileNumber', 'mobile_number') || '—'}</td></tr>)}
         {(pending.students || studentsFailed || !filteredStudents.length) && <tr><td colSpan={3} className="text-center text-muted py-4">{pending.students ? 'Loading students…' : studentsFailed ? 'Student roster unavailable.' : 'No students found.'}</td></tr>}
-      </tbody></table></div>{!pending.students && !studentsFailed && <TablePagination {...studentPage.pagination} label="students" />}</div></div>
-      <div className="col-lg-6"><div className="card trainer-panel-card" aria-busy={pending.schedules}><div className="card-header bg-white"><h3 className="h6 mb-0">Batch Schedule</h3></div><div className="list-group list-group-flush trainer-schedule-list" role="region" aria-label="Batch schedule entries" tabIndex={0}>
-        {!pending.schedules && !schedulesFailed && schedulePage.pageRows.map((schedule, index) => <div className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2" key={number(schedule, 'batchScheduleId') || index}><div><div className="fw-semibold">{text(schedule, 'topicName')}</div><small className="text-muted">{text(schedule, 'expectedDate') || 'Date not set'} · {text(schedule, 'status') || 'Pending'}</small></div><div className="d-flex flex-wrap gap-1">
-          {canSubmitAttendance && <button className="btn btn-sm btn-outline-primary" disabled={saving} onClick={() => void openAttendance(schedule)}>Attendance</button>}
-          {canViewAttendance && <button className="btn btn-sm btn-outline-secondary" disabled={saving} onClick={() => { setSuccess(''); void viewAttendance(schedule); }}>View Attendance</button>}
-        </div></div>)}
-        {(pending.schedules || schedulesFailed || !schedules.length) && <div className="text-center text-muted py-4">{pending.schedules ? 'Loading schedules…' : schedulesFailed ? 'Schedules unavailable.' : 'No schedules found.'}</div>}
-      </div>{!pending.schedules && !schedulesFailed && <TablePagination {...schedulePage.pagination} label="schedules" />}</div></div>
-    </div>
-    {selectedSchedule && <div className="card trainer-attendance-panel mt-3"><div className="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"><h3 className="h6 mb-0">{attendanceMode === 'view' ? 'Saved Attendance' : 'Attendance'} · {text(selectedSchedule, 'topicName')}</h3><button className="btn btn-sm btn-outline-secondary" disabled={saving} onClick={closeAttendance}>Close</button></div><div className="card-body">
+      </tbody></table></div>{!pending.students && !studentsFailed && <TablePagination {...studentPage.pagination} label="students" />}</div>}
+    {!selectedSchedule && batchTab === 'schedule' && <div className="card trainer-panel-card" aria-busy={pending.schedules}><div className="card-header bg-white"><h3 className="h6 mb-0">Batch Schedule</h3></div><div className="table-responsive trainer-schedule-list" role="region" aria-label="Batch schedule entries" tabIndex={0}>
+        <table className="table table-hover mb-0">
+          <thead><tr><th>Topic</th><th>Expected Date</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            {!pending.schedules && !schedulesFailed && schedulePage.pageRows.map((schedule, index) => (
+              <tr key={number(schedule, 'batchScheduleId') || index}>
+                <td>{text(schedule, 'topicName')}</td>
+                <td>{calendarInput(text(schedule, 'expectedDate')).split('-').reverse().join('/') || '—'}</td>
+                <td>{text(schedule, 'status') || 'Pending'}</td>
+                <td><div className="d-flex flex-wrap gap-1">
+                  {canSubmitAttendance && <button className="btn btn-sm btn-outline-primary" disabled={saving} onClick={() => void openAttendance(schedule)}>Attendance</button>}
+                  {canViewAttendance && <button className="btn btn-sm btn-outline-primary" disabled={saving} onClick={() => { setSuccess(''); void viewAttendance(schedule); }}>View Attendance</button>}
+                </div></td>
+              </tr>
+            ))}
+            {(pending.schedules || schedulesFailed || !schedules.length) && <tr><td colSpan={4} className="text-center text-muted py-3">
+              {pending.schedules ? 'Loading schedules…' : schedulesFailed ? 'Schedules unavailable.' : 'No schedules found.'}
+            </td></tr>}
+          </tbody>
+        </table>
+      </div>{!pending.schedules && !schedulesFailed && <TablePagination {...schedulePage.pagination} label="schedules" />}</div>}
+    {selectedSchedule && <div className="card trainer-attendance-panel mt-3"><div className="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"><h3 className="h6 mb-0">{attendanceMode === 'view' ? 'Saved Attendance' : 'Attendance'} · {text(selectedSchedule, 'topicName')}</h3><button className="btn btn-sm btn-outline-secondary" disabled={saving} onClick={closeAttendance}>Back to Schedule</button></div><div className="card-body">
       {attendanceMode === 'view' ? (
         <>
           {savedAttendanceError && <div className="alert alert-warning" role="alert">{savedAttendanceError}</div>}
@@ -247,13 +294,13 @@ function TrainerBatch({ batchId }: { batchId: number }) {
                     ? student.records.map((record, index) => (
                       <tr key={student.registrationId + ':' + index}>
                         <td>{student.studentName}</td><td>{student.registrationId}</td>
-                        <td>{record.date || '—'}</td>
+                        <td>{record.date ? record.date.split('-').reverse().join('/') : '—'}</td>
                         <td className={record.status === 'Present' ? 'text-success' : 'text-danger'}>{record.status}</td>
                       </tr>
                     )) : [
                       <tr key={student.registrationId}>
                         <td>{student.studentName}</td><td>{student.registrationId}</td><td>—</td>
-                        <td>{student.error ? 'Unavailable' : 'No saved record returned'}</td>
+                        <td>{student.error ? 'Unavailable' : 'Not marked / no saved record'}</td>
                       </tr>,
                     ])
                     : <tr><td colSpan={4}>No student attendance records available.</td></tr>}

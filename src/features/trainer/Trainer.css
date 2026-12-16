@@ -248,3 +248,20 @@ html[data-theme="dark"] .trainer-workspace .form-control::placeholder { color: #
   outline: 2px solid #2563eb;
   outline-offset: -2px;
 }
+
+/* Only one section is visible at a time on the trainer's batch page. */
+.trainer-batch-details .trainer-schedule-list thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.trainer-batch-details .trainer-panel-card .table th,
+.trainer-batch-details .trainer-panel-card .table td,
+.trainer-batch-details .trainer-attendance-panel .table th,
+.trainer-batch-details .trainer-attendance-panel .table td {
+  padding: 7px 10px;
+}
+.trainer-batch-details .btn.btn-sm {
+  min-height: 27px;
+  padding: 3px 9px;
+}

@@ -366,10 +366,15 @@ export const trainerApi = {
     return extractRows(data);
   },
   async getAttendanceStudents(scheduleId: number): Promise<Record<string, unknown>[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Attendance/get-students-for-attendance/${scheduleId}`, {
-      headers: { 'Cache-Control': 'no-cache' },
-    });
-    return extractRows(data);
+    return extractRows(await this.getAttendanceRosterResponse(scheduleId));
+  },
+  async getAttendanceRosterResponse(scheduleId: number): Promise<unknown> {
+    if (!Number.isSafeInteger(scheduleId) || scheduleId <= 0) throw new Error('Valid schedule ID required.');
+    const { data } = await http.get(
+      `${API_ENDPOINTS.trainer}/Attendance/get-students-for-attendance/${scheduleId}`,
+      { headers: { 'Cache-Control': 'no-cache' } },
+    );
+    return data;
   },
   async getStudentAttendanceDetails(registrationId: number, batchId: number): Promise<unknown> {
     if (!Number.isSafeInteger(registrationId) || registrationId <= 0 ||
