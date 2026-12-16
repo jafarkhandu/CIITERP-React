@@ -151,7 +151,6 @@ function LeadFollowupPage({ leadId }: { leadId: number }) {
     {!validLeadId && <AutoDismissAlert className="lead-alert" message="Invalid lead ID." />}
     {error && <div className="lead-alert" role="alert">{error}</div>}
     <div className="lead-details-card">
-      <div className="lead-section-heading"><div><h2>Lead Details</h2><p>Lead information</p></div><span>Lead #{leadId}</span></div>
       {leadLoading ? <p>Loading lead details...</p> : lead ? <div className="lead-details-grid">
         <div><span>Candidate Name</span><strong>{lead.candidateName || '--'}</strong></div>
         <div><span>Email Address</span><strong>{lead.emailAddress || '--'}</strong></div>

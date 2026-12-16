@@ -366,8 +366,21 @@ export const trainerApi = {
     return extractRows(data);
   },
   async getAttendanceStudents(scheduleId: number): Promise<Record<string, unknown>[]> {
-    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Attendance/get-students-for-attendance/${scheduleId}`);
+    const { data } = await http.get(`${API_ENDPOINTS.trainer}/Attendance/get-students-for-attendance/${scheduleId}`, {
+      headers: { 'Cache-Control': 'no-cache' },
+    });
     return extractRows(data);
+  },
+  async getStudentAttendanceDetails(registrationId: number, batchId: number): Promise<unknown> {
+    if (!Number.isSafeInteger(registrationId) || registrationId <= 0 ||
+        !Number.isSafeInteger(batchId) || batchId <= 0) {
+      throw new Error('Valid registration and batch IDs are required.');
+    }
+    const { data } = await http.get(
+      `${API_ENDPOINTS.trainer}/Attendance/get-student-attendance-details/${registrationId}/batch/${batchId}`,
+      { headers: { 'Cache-Control': 'no-cache' } },
+    );
+    return data;
   },
   async submitAttendance(payload: { batchScheduleId: number; attendanceDate: string; students: { registrationId: number; isPresent: boolean }[] }) {
     const { data } = await http.post(`${API_ENDPOINTS.trainer}/Attendance/mark-students-attendance`, payload);

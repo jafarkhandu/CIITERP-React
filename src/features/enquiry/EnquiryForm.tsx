@@ -28,7 +28,7 @@ const initialForm: FormState = {
   leadSources: '',
   enquiryFors: '',
   interestedTopics: '',
-  status: 'New',
+  status: '',
   branchId: 0,
   branchName: '',
 };
@@ -208,6 +208,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
     event.preventDefault();
     if (optionsLoading) return;
     setError('');
+    if (!form.status.trim()) { setError('Please select a status.'); return; }
     const branch = branches.find((item) => item.id === Number(form.branchId));
     const qualification = qualifications.find((item) =>
       Number(item.qualificationId ?? item.qualification_Id ?? item.qualification_id ?? item.QualificationId ?? item.id) === Number(form.qualificationId));
@@ -256,7 +257,7 @@ function EnquiryFormPage({ enquiryId }: { enquiryId: number }) {
       branchName: branch.name,
       qualificationId: Number(form.qualificationId),
       qualification: qualificationName,
-      status: editMode ? form.status : form.status || 'New',
+      status: form.status,
       enquiryFors: form.enquiryFors.trim(),
       sourceId: (editMode ? matchingSources.find(source => source?.sourceId === savedSourceId)?.sourceId : undefined)
         ?? matchingSources[0]?.sourceId ?? 0,

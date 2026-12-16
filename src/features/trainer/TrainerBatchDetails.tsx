@@ -7,9 +7,13 @@ import { trainerApi } from '@/api/studentApi';
 import { TablePagination, useTablePage } from '@/components/TablePagination';
 import { emailAddressFrom, sendUniqueAutomaticEmails } from '@/core/notifications/automaticEmail';
 import { localToday } from '@/core/validation/dateOfBirth';
+import { permissionService, PERMISSIONS } from '@/core/services/permissionService';
+import { usePermissionVersion } from '@/core/auth/hooks';
+import { readSavedAttendance, type SavedAttendance } from './trainerAttendanceRecords';
 import './Trainer.css';
 
 type Row = Record<string, unknown>;
+type SavedStudentAttendance = { registrationId: number; studentName: string; records: SavedAttendance[]; error?: string };
 const val = (row: Row, ...keys: string[]) => keys.map((key) => row[key]).find((value) => value !== undefined && value !== null && value !== '');
 const text = (row: Row, ...keys: string[]) => String(val(row, ...keys) ?? '');
 const number = (row: Row, ...keys: string[]) => Number(val(row, ...keys) ?? 0);
@@ -31,6 +35,12 @@ function TrainerBatch({ batchId }: { batchId: number }) {
   const [students, setStudents] = useState<Row[]>([]);
   const [schedules, setSchedules] = useState<Row[]>([]);
   const [attendance, setAttendance] = useState<Row[]>([]);
+  const [attendanceMode, setAttendanceMode] = useState<'mark' | 'view'>('mark');
+  const [savedAttendance, setSavedAttendance] = useState<SavedStudentAttendance[]>([]);
+  const [savedAttendanceError, setSavedAttendanceError] = useState('');
+  usePermissionVersion();
+  const canViewAttendance = permissionService.hasPermission(PERMISSIONS.TRAINER_ATTENDANCE_VIEW);
+  const canSubmitAttendance = permissionService.hasPermission(PERMISSIONS.TRAINER_ATTENDANCE_SUBMIT);
   const [selectedSchedule, setSelectedSchedule] = useState<Row | null>(null);
   const [attendanceDate, setAttendanceDate] = useState(localToday);
   const [studentSearch, setStudentSearch] = useState('');
@@ -84,8 +94,9 @@ function TrainerBatch({ batchId }: { batchId: number }) {
 
   async function openAttendance(schedule: Row) {
     const id = number(schedule, 'batchScheduleId');
-    if (!id) return;
+    if (!id || !canSubmitAttendance) return;
     const version = ++attendanceVersion.current;
+    setAttendanceMode('mark');
     setSelectedSchedule(schedule); setAttendanceLoading(true); setAttendance([]); setError(''); setSuccess('');
     try {
       const rows = await trainerApi.getAttendanceStudents(id);
@@ -100,13 +111,59 @@ function TrainerBatch({ batchId }: { batchId: number }) {
     }
   }
 
+  async function viewAttendance(schedule: Row, submittedRoster?: Row[]) {
+    const scheduleId = number(schedule, 'batchScheduleId');
+    if (!Number.isSafeInteger(scheduleId) || scheduleId <= 0 || !canViewAttendance) return;
+    const version = ++attendanceVersion.current;
+    setAttendanceMode('view');
+    setSelectedSchedule(schedule);
+    setAttendanceLoading(true);
+    setSavedAttendance([]);
+    setSavedAttendanceError('');
+    setError('');
+    try {
+      const roster = submittedRoster ?? await trainerApi.getBatchStudents(batchId);
+      if (version !== attendanceVersion.current) return;
+      const unique = new Map<number, Row>();
+      for (const student of roster) {
+        const registrationId = number(student, 'registrationId', 'registration_id', 'registration_Id', 'RegistrationId');
+        if (!Number.isSafeInteger(registrationId) || registrationId <= 0) {
+          setSavedAttendanceError('Some student records have no valid registration ID.');
+          continue;
+        }
+        unique.set(registrationId, student);
+      }
+      const entries = [...unique.entries()];
+      const results: SavedStudentAttendance[] = [];
+      // Bound concurrent calls; never use another role's credentials or staff-only endpoints.
+      for (let offset = 0; offset < entries.length; offset += 5) {
+        if (version !== attendanceVersion.current) return;
+        const chunk = await Promise.all(entries.slice(offset, offset + 5).map(async ([registrationId, student]) => {
+          const studentName = text(student, 'studentName', 'student_name', 'name') || 'Student';
+          try {
+            const response = await trainerApi.getStudentAttendanceDetails(registrationId, batchId);
+            return { registrationId, studentName, records: readSavedAttendance(response, registrationId, batchId, scheduleId) };
+          } catch (cause) {
+            return { registrationId, studentName, records: [], error: apiErrorMessage(cause, 'Unable to load saved attendance.') };
+          }
+        }));
+        results.push(...chunk);
+      }
+      if (version === attendanceVersion.current) setSavedAttendance(results);
+    } catch (cause) {
+      if (version === attendanceVersion.current) setSavedAttendanceError(apiErrorMessage(cause, 'Unable to load saved attendance.'));
+    } finally {
+      if (version === attendanceVersion.current) setAttendanceLoading(false);
+    }
+  }
+
   function closeAttendance() {
     attendanceVersion.current += 1;
     setSelectedSchedule(null);
   }
 
   async function saveAttendance() {
-    if (!selectedSchedule) return;
+    if (!selectedSchedule || !canSubmitAttendance || saving || attendanceLoading || attendanceMode !== 'mark') return;
     setSaving(true); setError(''); setSuccess('');
     try {
       await trainerApi.submitAttendance({
@@ -133,7 +190,8 @@ function TrainerBatch({ batchId }: { batchId: number }) {
         sendAttendanceEmails([]);
       }
       setSuccess('Attendance submitted successfully.');
-      closeAttendance();
+      if (canViewAttendance) await viewAttendance(selectedSchedule, attendance);
+      else closeAttendance();
       await loadBatch();
     } catch (err) { console.error('Attendance submission failed:', err); setError(apiErrorMessage(err, 'Attendance could not be submitted. Please verify the date and try again.')); }
     finally { setSaving(false); }
@@ -160,13 +218,55 @@ function TrainerBatch({ batchId }: { batchId: number }) {
         {(pending.students || studentsFailed || !filteredStudents.length) && <tr><td colSpan={3} className="text-center text-muted py-4">{pending.students ? 'Loading students…' : studentsFailed ? 'Student roster unavailable.' : 'No students found.'}</td></tr>}
       </tbody></table></div>{!pending.students && !studentsFailed && <TablePagination {...studentPage.pagination} label="students" />}</div></div>
       <div className="col-lg-6"><div className="card trainer-panel-card" aria-busy={pending.schedules}><div className="card-header bg-white"><h3 className="h6 mb-0">Batch Schedule</h3></div><div className="list-group list-group-flush trainer-schedule-list" role="region" aria-label="Batch schedule entries" tabIndex={0}>
-        {!pending.schedules && !schedulesFailed && schedulePage.pageRows.map((schedule, index) => <div className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2" key={number(schedule, 'batchScheduleId') || index}><div><div className="fw-semibold">{text(schedule, 'topicName')}</div><small className="text-muted">{text(schedule, 'expectedDate') || 'Date not set'} · {text(schedule, 'status') || 'Pending'}</small></div><button className="btn btn-sm btn-outline-primary" disabled={saving} onClick={() => void openAttendance(schedule)}>Attendance</button></div>)}
+        {!pending.schedules && !schedulesFailed && schedulePage.pageRows.map((schedule, index) => <div className="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2" key={number(schedule, 'batchScheduleId') || index}><div><div className="fw-semibold">{text(schedule, 'topicName')}</div><small className="text-muted">{text(schedule, 'expectedDate') || 'Date not set'} · {text(schedule, 'status') || 'Pending'}</small></div><div className="d-flex flex-wrap gap-1">
+          {canSubmitAttendance && <button className="btn btn-sm btn-outline-primary" disabled={saving} onClick={() => void openAttendance(schedule)}>Attendance</button>}
+          {canViewAttendance && <button className="btn btn-sm btn-outline-secondary" disabled={saving} onClick={() => { setSuccess(''); void viewAttendance(schedule); }}>View Attendance</button>}
+        </div></div>)}
         {(pending.schedules || schedulesFailed || !schedules.length) && <div className="text-center text-muted py-4">{pending.schedules ? 'Loading schedules…' : schedulesFailed ? 'Schedules unavailable.' : 'No schedules found.'}</div>}
       </div>{!pending.schedules && !schedulesFailed && <TablePagination {...schedulePage.pagination} label="schedules" />}</div></div>
     </div>
-    {selectedSchedule && <div className="card trainer-attendance-panel mt-3"><div className="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"><h3 className="h6 mb-0">Attendance · {text(selectedSchedule, 'topicName')}</h3><button className="btn btn-sm btn-outline-secondary" disabled={saving} onClick={closeAttendance}>Close</button></div><div className="card-body">
+    {selectedSchedule && <div className="card trainer-attendance-panel mt-3"><div className="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"><h3 className="h6 mb-0">{attendanceMode === 'view' ? 'Saved Attendance' : 'Attendance'} · {text(selectedSchedule, 'topicName')}</h3><button className="btn btn-sm btn-outline-secondary" disabled={saving} onClick={closeAttendance}>Close</button></div><div className="card-body">
+      {attendanceMode === 'view' ? (
+        <>
+          {savedAttendanceError && <div className="alert alert-warning" role="alert">{savedAttendanceError}</div>}
+          {!attendanceLoading && savedAttendance.some(student => student.error) && (
+            <div className="alert alert-warning" role="alert">
+              {[...new Set(savedAttendance.map(student => student.error).filter(Boolean))].join(' ')}
+            </div>
+          )}
+          <div className="d-flex justify-content-end mb-2">
+            <button className="btn btn-sm btn-outline-primary" disabled={attendanceLoading || saving}
+              onClick={() => void viewAttendance(selectedSchedule)}>Refresh Attendance</button>
+          </div>
+          <div className="table-responsive">
+            <table className="table align-middle mb-0" aria-label="Saved student attendance">
+              <thead><tr><th>Student</th><th>Registration</th><th>Attendance Date</th><th>Status</th></tr></thead>
+              <tbody>
+                {attendanceLoading ? <tr><td colSpan={4}>Loading saved attendance…</td></tr>
+                  : savedAttendance.length ? savedAttendance.flatMap(student => student.records.length
+                    ? student.records.map((record, index) => (
+                      <tr key={student.registrationId + ':' + index}>
+                        <td>{student.studentName}</td><td>{student.registrationId}</td>
+                        <td>{record.date || '—'}</td>
+                        <td className={record.status === 'Present' ? 'text-success' : 'text-danger'}>{record.status}</td>
+                      </tr>
+                    )) : [
+                      <tr key={student.registrationId}>
+                        <td>{student.studentName}</td><td>{student.registrationId}</td><td>—</td>
+                        <td>{student.error ? 'Unavailable' : 'No saved record returned'}</td>
+                      </tr>,
+                    ])
+                    : <tr><td colSpan={4}>No student attendance records available.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <>
       <div className="row g-2 mb-3"><div className="col-sm-4"><label className="form-label" htmlFor="attendanceDate">Attendance date</label><input id="attendanceDate" className="form-control" type="date" value={attendanceDate} onChange={(event) => setAttendanceDate(event.target.value)} /></div></div>
       {attendanceLoading ? <div className="text-muted">Loading attendance roster...</div> : <><div className="table-responsive"><table className="table align-middle"><thead><tr><th>Student</th><th>Registration</th><th>Present</th></tr></thead><tbody>{attendance.map((student, index) => <tr key={number(student, 'registrationId') || index}><td>{text(student, 'studentName')}</td><td>{number(student, 'registrationId')}</td><td><input type="checkbox" className="form-check-input" checked={Boolean(student.isPresent)} onChange={(event) => setAttendance((rows) => rows.map((row, i) => i === index ? {...row, isPresent:event.target.checked} : row))} aria-label={`Mark ${text(student, 'studentName')} present`} /></td></tr>)}</tbody></table></div><button className="btn btn-primary" disabled={saving || !attendance.length} onClick={() => void saveAttendance()}>{saving ? 'Saving...' : 'Submit Attendance'}</button></>}
+        </>
+      )}
     </div></div>}
   </section>;
 }
