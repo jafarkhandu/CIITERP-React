@@ -177,3 +177,41 @@ html[data-theme="dark"] .enquiry-form .enquiry-original-fields textarea {
 }
 html[data-theme="dark"] .enquiry-form .enquiry-choice-panel { background: rgba(17,34,54,.78); border-color: rgba(130,166,211,.24); }
 html[data-theme="dark"] .enquiry-form .enquiry-choice-panel h2 { background: linear-gradient(115deg,rgba(31,53,80,.9),rgba(20,38,60,.82)); border-color: rgba(130,166,211,.2); }
+
+/* Keep enquiry statuses intact and fit the list into the available workspace. */
+.ciit-content .enquiry-page .enquiry-table {
+  width: 100%;
+  min-width: 980px;
+  table-layout: auto;
+}
+
+.ciit-content .enquiry-page .enquiry-table th,
+.ciit-content .enquiry-page .enquiry-table td {
+  padding: 7px 8px;
+}
+
+.ciit-content .enquiry-page .enquiry-table td {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.ciit-content .enquiry-page .enquiry-table :is(th, td):is(:nth-child(1), :nth-child(2), :nth-child(5), :nth-child(9), :nth-child(10)) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.ciit-content .enquiry-page .enquiry-table :is(th, td):nth-child(9) {
+  min-width: 100px;
+  text-align: center;
+}
+
+.ciit-content .enquiry-page .enquiry-table .enquiry-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 7px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
