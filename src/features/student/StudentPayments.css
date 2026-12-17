@@ -79,7 +79,7 @@ html[data-theme="dark"] .ciit-content .ciit-payments-compact .ciit-data-card {
 .ciit-payment-receipt-preview {
   display: block;
   width: 100%;
-  height: min(68dvh, 760px);
+  height: min(78dvh, 1000px);
   border: 1px solid var(--ciit-border);
   background: #fff;
 }

@@ -462,10 +462,11 @@ export default function StudentPayments() {
         registrationId: Number(payment.registrationId || 0),
         studentId: Number(payment.studentId || 0),
         payment,
+        requirePremium: true,
       });
       if (receiptRevision.current === revision) setReceiptUrl(URL.createObjectURL(blob));
     } catch (err) {
-      if (receiptRevision.current === revision) setReceiptError(apiErrorMessage(err, 'Receipt could not be loaded. Please retry.'));
+      if (receiptRevision.current === revision) setReceiptError(apiErrorMessage(err, 'Premium receipt unavailable: payment or fee details could not be verified. Please retry.'));
     } finally {
       if (receiptRevision.current === revision) setReceiptLoading(false);
     }
@@ -550,10 +551,10 @@ export default function StudentPayments() {
     {modal === 'receipt' && receiptPayment && createPortal(
       <div className="ciit-modal-backdrop ciit-payment-modal" onMouseDown={closeReceipt}>
         <div className="ciit-modal-window" role="dialog" aria-modal="true" aria-labelledby="receipt-title" onMouseDown={event => event.stopPropagation()}>
-          <div className="ciit-modal-dialog" style={{ maxWidth: 900 }}>
+          <div className="ciit-modal-dialog ciit-payment-receipt-dialog" style={{ maxWidth: 1200, width: '94vw' }}>
             <div className="modal-content ciit-glass-modal">
               <div className="modal-header">
-                <h2 className="modal-title fs-5" id="receipt-title">Payment Receipt #{receiptPayment.paymentId}</h2>
+                <h2 className="modal-title fs-5 me-auto" id="receipt-title">Payment Receipt #{receiptPayment.paymentId}</h2>
                 <div className="d-flex align-items-center gap-2">
                   <button type="button" className="btn btn-primary" disabled={!receiptUrl || receiptLoading} onClick={printReceipt}><i className="bi bi-printer me-1" />Print</button>
                   {receiptUrl && <a className="btn btn-outline-primary" href={receiptUrl} target="_blank" rel="noopener noreferrer">Open PDF</a>}

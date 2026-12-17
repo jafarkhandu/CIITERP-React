@@ -11,6 +11,7 @@ export interface PaymentReceiptRequest {
   student?: RecordRow | null;
   profile?: RecordRow | null;
   registration?: RecordRow | null;
+  requirePremium?: boolean;
 }
 
 interface ReceiptData {
@@ -241,7 +242,7 @@ async function loadReceipt(request: PaymentReceiptRequest): Promise<ReceiptData 
   let student = request.student && matchesId(request.student, STUDENT_ID, studentId) ? request.student : null;
   let registration = request.registration;
   if (!student || !registration || !children(registration, ['payments', 'Payments'])) {
-    student = unwrap(await studentApi.getRegistrationById(studentId));
+    student = unwrap(await studentApi.getRegistrationById(studentId, true));
     if (!student || !matchesId(student, STUDENT_ID, studentId)) return null;
     const registrations = children(student, ['registrations', 'Registrations']) ?? [student];
     registration = registrations.find(item => matchesId(item, REGISTRATION_ID, registrationId)) ?? null;
@@ -466,11 +467,16 @@ export async function createPaymentReceiptPdf(request: PaymentReceiptRequest): P
   if (positiveId(request.studentId)) {
     try {
       receipt = await loadReceipt(request);
-    } catch {
-      // Preserve the official invoice fallback when complete data is unavailable.
+    } catch (error) {
+      if (request.requirePremium) throw error;
+      // Preserve the student download fallback when complete data is unavailable.
     }
   }
   if (receipt) return { blob: await renderReceipt(receipt), source: 'premium' };
+
+  if (request.requirePremium) {
+    throw new Error('The payment and registration details could not be verified for the premium receipt.');
+  }
 
   const blob = await studentApi.downloadInvoice(request.registrationId, request.paymentId);
   if (!(blob instanceof Blob) || blob.size < 5 || await blob.slice(0, 5).text() !== '%PDF-') {
