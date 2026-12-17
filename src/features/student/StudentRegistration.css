@@ -39,8 +39,17 @@
 .ciit-student-records-table th:nth-child(5) { width: 10%; }
 .ciit-student-records-table th:nth-child(6) { width: 12%; }
 .ciit-student-records-table th:nth-child(7) { width: 9%; }
-.ciit-student-records-table th:nth-child(8) { width: 16%; }
-.ciit-student-records-table th:nth-child(9) { width: 16%; }
+.ciit-student-records-table th:nth-child(8) { width: auto; }
+.ciit-student-records-table th:nth-child(9) { width: 72px; }
+
+.ciit-content .ciit-student-registration .ciit-student-records-table :is(th, td):last-child {
+  white-space: nowrap;
+}
+
+.ciit-content .ciit-student-registration .ciit-student-records-table td {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
 
 .ciit-student-record-row {
   cursor: pointer;
@@ -87,7 +96,7 @@
 .ciit-student-detail-page .ciit-student-course-layout {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -372,8 +381,8 @@ html[data-theme="dark"] .ciit-student-detail-page .ciit-student-course-tab.is-se
 }
 
 .ciit-student-detail-page .ciit-student-form-record + .ciit-student-form-record {
-  margin-top: 7px;
-  padding-top: 3px;
+  margin-top: 12px;
+  padding-top: 5px;
   border-top: 1px solid var(--ciit-border);
 }
 
@@ -394,7 +403,7 @@ html[data-theme="dark"] .ciit-student-detail-page .ciit-student-course-tab.is-se
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: 16px;
 }
 
 .ciit-student-detail-page .ciit-student-overview-column {

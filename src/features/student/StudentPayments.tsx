@@ -504,16 +504,15 @@ export default function StudentPayments() {
       </div>
       <div className="table-responsive">
         <table className="table table-hover align-middle ciit-professional-table ciit-payment-transactions mb-0">
-          <thead><tr><th>#</th><th>Payment Date</th><th>Receipt No.</th><th>Student ID</th><th>Student</th><th>Email</th><th>Payment Mode</th><th className="text-end">Amount</th><th className="text-end">Actions</th></tr></thead>
+          <thead><tr><th>#</th><th>Payment Date</th><th>Receipt No.</th><th>Student</th><th>Email</th><th>Payment Mode</th><th className="text-end">Amount</th><th className="text-end">Actions</th></tr></thead>
           <tbody>
             {paymentStatus !== 'ready' ? (
-              <tr><td colSpan={9} className="ciit-table-state">{paymentStatus === 'loading' ? 'Loading payment records...' : 'Unable to load current payment records. Use Refresh to retry.'}</td></tr>
+              <tr><td colSpan={8} className="ciit-table-state">{paymentStatus === 'loading' ? 'Loading payment records...' : 'Unable to load current payment records. Use Refresh to retry.'}</td></tr>
             ) : visiblePayments.length ? visiblePayments.map((payment, index) => (
               <tr key={payment.paymentId}>
                 <td>{paymentPagination.firstRow + index}</td>
                 <td>{dateLabel(payment.paymentDate)}</td>
                 <td>#{payment.paymentId}</td>
-                <td>{payment.studentId || '—'}</td>
                 <td className="fw-semibold">{payment.studentName} {payment.lastName}</td>
                 <td>{String(payment.emailAddress ?? '—')}</td>
                 <td>{payment.paymentMode || '—'}</td>
@@ -526,7 +525,7 @@ export default function StudentPayments() {
                   </div>
                 </td>
               </tr>
-            )) : <tr><td colSpan={9} className="ciit-table-state">No payment records match these filters.</td></tr>}
+            )) : <tr><td colSpan={8} className="ciit-table-state">No payment records match these filters.</td></tr>}
           </tbody>
         </table>
       </div>
