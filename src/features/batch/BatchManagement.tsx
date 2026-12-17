@@ -1314,12 +1314,6 @@ export default function BatchManagement() {
                               aria-pressed={selectedAttendanceSession === id} onClick={() => setSelectedAttendanceSession(id)}>
                               View Attendance
                             </button>
-                            <BatchActionButtons label={`Session actions for ${name}`} disabled={saving || id <= 0} actions={isDeleted ? [
-                              { label: 'Restore session', icon: 'arrow-counterclockwise', onSelect: () => void restoreSession(item) },
-                            ] : [
-                              { label: 'Edit session', icon: 'pencil-square', onSelect: () => { setEditingSessionId(id); setSessionEditDate(attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'))); } },
-                              { label: 'Delete session', icon: 'trash', danger: true, onSelect: () => void removeSession(item) },
-                            ]} />
                           </div>
                         </td>
                       </tr>
@@ -1347,7 +1341,7 @@ export default function BatchManagement() {
             )}
             <div className="batch-table-scroll batch-attendance-pane-scroll">
               <table className="batch-table batch-attendance-pane-table">
-                <thead><tr><th>#</th><th>Student Name</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead><tr><th>#</th><th>Student Name</th><th>Status</th></tr></thead>
                 <tbody>
                   {selectedRecords.map((item, index) => {
                     const recordId = Number(read(item, 'attendance_id', 'attendanceId', 'id') ?? 0);
@@ -1361,18 +1355,10 @@ export default function BatchManagement() {
                         <td>{isDeleted ? 'Deleted' : status === null ? 'Unknown' : (
                           <span className={`batch-attendance-badge ${status ? 'is-present' : 'is-absent'}`}>{status ? 'Present' : 'Absent'}</span>
                         )}</td>
-                        <td>
-                          <BatchActionButtons label={`Attendance actions for ${name}`} disabled={saving || recordId <= 0} actions={isDeleted ? [
-                            { label: 'Restore attendance', icon: 'arrow-counterclockwise', onSelect: () => void restoreStudentAttendance(item) },
-                          ] : [
-                            { label: status ? 'Mark absent' : 'Mark present', icon: status ? 'person-x' : 'person-check', disabled: status === null, onSelect: () => void toggleStudentAttendance(item) },
-                            { label: 'Delete attendance', icon: 'trash', danger: true, onSelect: () => void removeStudentAttendance(item) },
-                          ]} />
-                        </td>
                       </tr>
                     );
                   })}
-                  {!selectedRecords.length && <tr><td colSpan={4} className="batch-empty">{selectedSession ? 'No saved attendance records for this lecture.' : 'Select a lecture to view student attendance.'}</td></tr>}
+                  {!selectedRecords.length && <tr><td colSpan={3} className="batch-empty">{selectedSession ? 'No saved attendance records for this lecture.' : 'Select a lecture to view student attendance.'}</td></tr>}
                 </tbody>
               </table>
             </div>
