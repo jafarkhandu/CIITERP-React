@@ -1369,9 +1369,19 @@ html[data-theme="dark"] .batch-danger-action {
   overflow-wrap: anywhere;
 }
 
-.batch-history-table th {
+.batch-modal-student-history .batch-history-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #e8f0fb;
   font-size: 12px;
+  line-height: 1.4;
   text-transform: none;
+}
+
+html[data-theme="dark"] .batch-modal-student-history .batch-history-table th {
+  background: #1f324b;
+  color: #e6eefb;
 }
 
 .batch-history-unmarked {
