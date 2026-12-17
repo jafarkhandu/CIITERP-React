@@ -179,7 +179,7 @@ function verifiedAttendanceRows(value: unknown, depth = 0): Record<string, unkno
   }
   if (value && typeof value === 'object') {
     const row = value as Record<string, unknown>;
-    if (row.success === false || row.isSuccess === false) throw new Error('Attendance lookup was unsuccessful.');
+    if (mutationFailureStatus(row) !== undefined) throw new Error('Attendance lookup was unsuccessful.');
     for (const key of ['data', 'result', 'items', 'records', 'list', 'batches', 'students', 'schedules', 'value', '$values']) {
       if (row[key] && typeof row[key] === 'object') return verifiedAttendanceRows(row[key], depth + 1);
     }

@@ -1394,3 +1394,13 @@ html[data-theme="dark"] .batch-danger-action {
 @container batch-list (max-width: 619px) {
   .batch-list-action-cell { justify-content: flex-start; }
 }
+
+/* Keep a generated schedule action visibly inactive but available for its notice. */
+.batch-page .batch-generate-schedule.is-generated,
+.batch-page .batch-generate-schedule.is-generated:hover {
+  opacity: .55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+  background: var(--batch-panel);
+}

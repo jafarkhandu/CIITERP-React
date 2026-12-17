@@ -27,6 +27,7 @@ type BatchRow = Row & { batchId: number; batchName: string };
 type RegistrationRow = Row & { registrationId: number; studentName: string; selected: boolean };
 type StudentRow = Row & { batchStudentId: number; registrationId: number; studentName: string; isPresent: boolean };
 type ScheduleTab = 'schedule' | 'students' | 'sessions' | 'records';
+type ScheduleGenerationStatus = 'checking' | 'available' | 'generated' | 'unavailable';
 
 type BatchAction = RowActionItem & { icon: string };
 
@@ -404,6 +405,8 @@ export default function BatchManagement() {
   const [scheduleError, setScheduleError] = useState('');
   const [scheduleCounts, setScheduleCounts] = useState<Partial<Record<ScheduleTab, number>>>({});
   const scheduleVersion = useRef(0);
+  const generationLock = useRef(false);
+  const [generationStatus, setGenerationStatus] = useState<ScheduleGenerationStatus>('checking');
   const [schedules, setSchedules] = useState<Row[]>([]);
   const [roster, setRoster] = useState<StudentRow[]>([]);
   const [overviewRosterLoading, setOverviewRosterLoading] = useState(false);
@@ -645,7 +648,7 @@ export default function BatchManagement() {
     finally { setSaving(false); }
   }
 
-  async function viewSchedule(row: BatchRow, requestedTab?: ScheduleTab) {
+  async function viewSchedule(row: BatchRow, requestedTab?: ScheduleTab, afterGeneration = false) {
     const sameBatch = scheduleBatch?.batchId === row.batchId;
     const tab = requestedTab ?? (sameBatch ? scheduleViewTab : 'schedule');
     const version = ++scheduleVersion.current;
@@ -654,6 +657,26 @@ export default function BatchManagement() {
     setScheduleBatch(row); setScheduleViewTab(tab);
     setEditingScheduleId(0); setEditingSessionId(0); setError(''); setScheduleError('');
     setLoadingSchedule(true);
+    setGenerationStatus('checking');
+    // Reuse the verified schedule lookup for both the button and the selected tab.
+    // Keep its error independent of the Students and attendance tab requests.
+    const scheduleLookup = batchScheduleApi.getByBatch(row.batchId, true).then(
+      rows => {
+        if (version === scheduleVersion.current) {
+          setGenerationStatus(rows.length ? 'generated' : afterGeneration ? 'unavailable' : 'available');
+        }
+        return { ok: true as const, rows };
+      },
+      (cause: unknown) => {
+        if (version === scheduleVersion.current) setGenerationStatus('unavailable');
+        return { ok: false as const, cause };
+      },
+    );
+    const loadVerifiedSchedules = async () => {
+      const result = await scheduleLookup;
+      if (!result.ok) throw result.cause;
+      return result.rows;
+    };
     setOverviewRosterLoading(tab === 'schedule');
     setOverviewRosterError('');
     if (tab === 'schedule') {
@@ -678,7 +701,7 @@ export default function BatchManagement() {
     try {
       let count: number;
       if (tab === 'schedule') {
-        const scheduleRows = await batchScheduleApi.getByBatch(row.batchId);
+        const scheduleRows = await loadVerifiedSchedules();
         if (version !== scheduleVersion.current) return;
         setSchedules(scheduleRows);
         count = scheduleRows.length;
@@ -689,7 +712,7 @@ export default function BatchManagement() {
         count = studentRows.length;
       } else {
         const [scheduleRows, allSessions, allAttendance, batchRoster] = await Promise.all([
-          batchScheduleApi.getByBatch(row.batchId),
+          loadVerifiedSchedules(),
           batchScheduleAttendanceApi.getAll(),
           tab === 'records' ? scheduleAttendanceApi.getAll() : [],
           tab === 'records' ? batchStudentApi.getByBatch(row.batchId).catch(() => []) : [],
@@ -727,6 +750,7 @@ export default function BatchManagement() {
 
   function closeSchedule() {
     scheduleVersion.current += 1;
+    setGenerationStatus('checking');
     closeStudentHistory();
     setScheduleBatch(null);
     setExpandedAttendanceSession(null);
@@ -763,10 +787,31 @@ export default function BatchManagement() {
   }
 
   async function generateSchedule(row: BatchRow) {
+    if (generationLock.current || saving || loadingSchedule || scheduleBatch?.batchId !== row.batchId) return;
+    if (generationStatus === 'generated') {
+      setSuccess('Schedule already generated.');
+      return;
+    }
+    if (generationStatus !== 'available') return;
     if (!window.confirm(`Generate schedule for ${row.batchName}?`)) return;
-    setSaving(true); setError('');
+
+    generationLock.current = true;
+    setSaving(true);
+    setError('');
+    let generationRequested = false;
     try {
+      // A fresh check immediately before POST protects against stale UI state.
+      // Include deleted entries: restore them instead of regenerating duplicates.
+      const existing = await batchScheduleApi.getByBatch(row.batchId, true);
+      if (existing.length > 0) {
+        setGenerationStatus('generated');
+        setSuccess('Schedule already generated.');
+        return;
+      }
+
+      generationRequested = true;
       await batchScheduleApi.generate(row.batchId);
+      setGenerationStatus('generated');
       setSuccess('Schedule generated successfully.');
       void batchStudentApi.getByBatch(row.batchId)
         .then((students) => sendUniqueAutomaticEmails(
@@ -775,10 +820,18 @@ export default function BatchManagement() {
           `The schedule for your batch ${row.batchName} has been generated. Please check your CIIT training schedule.\n\nCIIT Training Institute`,
         ))
         .catch((notificationError: unknown) => console.warn('Generated schedule notification lookup failed:', notificationError));
-      await viewSchedule(row);
+      await viewSchedule(row, 'schedule', true);
+    } catch (requestError: unknown) {
+      // A failed POST may still have reached the backend. Require a fresh
+      // lookup before allowing another generation attempt.
+      setGenerationStatus('unavailable');
+      setError(apiErrorMessage(requestError, generationRequested
+        ? 'Unable to confirm schedule generation. Refresh the batch before retrying.'
+        : 'Unable to verify existing schedule. Refresh the batch before retrying.'));
+    } finally {
+      generationLock.current = false;
+      setSaving(false);
     }
-    catch (requestError: any) { setError(apiErrorMessage(requestError, 'Unable to generate schedule.')); }
-    finally { setSaving(false); }
   }
 
   async function removeStudent(student: StudentRow) {
@@ -1173,6 +1226,18 @@ export default function BatchManagement() {
         <div className="batch-detail-toolbar" role="group" aria-label="Manage selected batch">
           <button className="batch-primary batch-text-action" type="button" disabled={saving || loadingSchedule}
             onClick={() => void openAttendance(scheduleBatch)}>Mark Attendance</button>
+          <button
+            className={`batch-secondary batch-text-action batch-generate-schedule${generationStatus === 'generated' ? ' is-generated' : ''}`}
+            type="button"
+            disabled={saving || loadingSchedule || generationStatus === 'checking' || generationStatus === 'unavailable'}
+            aria-disabled={generationStatus === 'generated' || generationStatus !== 'available' || saving || loadingSchedule}
+            title={generationStatus === 'generated' ? 'Schedule already generated.'
+              : generationStatus === 'unavailable' ? 'Schedule status unavailable. Refresh the batch to check again.'
+              : generationStatus === 'checking' ? 'Checking existing schedule…' : 'Generate Schedule'}
+            onClick={() => void generateSchedule(scheduleBatch)}
+          >
+            Generate Schedule
+          </button>
           <button className="batch-secondary batch-text-action" type="button" disabled={saving || loadingSchedule}
             onClick={() => void openEdit(scheduleBatch)}>Edit Batch / Playlist</button>
           <button className="batch-secondary batch-text-action batch-danger-action" type="button" disabled={saving}
@@ -1208,12 +1273,7 @@ export default function BatchManagement() {
       {scheduleViewTab === 'schedule' && (
         <div className="batch-table-heading batch-schedule-section-heading">
           <h2>Batch Schedule</h2>
-          <div className="batch-detail-toolbar">
-            {scheduleCounts.schedule !== undefined && <span className="batch-count">{scheduleCounts.schedule} lectures</span>}
-            <button className="batch-secondary batch-text-action" type="button"
-              disabled={saving || loadingSchedule || Boolean(scheduleError)}
-              onClick={() => void generateSchedule(scheduleBatch)}>Generate Schedule</button>
-          </div>
+          {scheduleCounts.schedule !== undefined && <span className="batch-count">{scheduleCounts.schedule} lectures</span>}
         </div>
       )}
       {loadingSchedule && <p className="batch-empty" role="status">Loading batch section…</p>}
