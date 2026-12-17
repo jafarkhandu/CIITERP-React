@@ -1339,6 +1339,17 @@ html[data-theme="dark"] .batch-danger-action {
 
 .ciit-content .batch-page .batch-overview-table td:last-child {
   width: 1%;
+  white-space: nowrap;
+}
+
+.batch-overview-table .batch-student-row-actions {
+  flex-wrap: nowrap;
+  width: max-content;
+}
+
+.batch-overview-table .batch-student-row-actions > button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .batch-modal-student-history {
