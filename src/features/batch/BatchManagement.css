@@ -1404,3 +1404,59 @@ html[data-theme="dark"] .batch-danger-action {
   box-shadow: none;
   background: var(--batch-panel);
 }
+
+/* Combined attendance workspace, scoped to the selected batch. */
+.batch-attendance-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 14px;
+  padding: 12px;
+}
+.batch-attendance-pane {
+  min-width: 0;
+  border: 1px solid var(--batch-border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.batch-attendance-pane .batch-table-heading {
+  min-height: 44px;
+  padding: 10px;
+}
+.batch-attendance-pane .batch-table-heading h2 { font-size: 12px; }
+.batch-attendance-pane .batch-table-heading p { font-size: 11px; overflow-wrap: anywhere; }
+.batch-attendance-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--batch-border);
+  font-size: 11px;
+}
+.batch-attendance-pane-scroll { max-height: min(55dvh, 480px); overflow: auto; }
+.ciit-content .batch-page .batch-attendance-pane-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: auto;
+}
+.ciit-content .batch-page .batch-attendance-pane-table th,
+.ciit-content .batch-page .batch-attendance-pane-table td {
+  padding: 7px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  text-align: left;
+}
+.ciit-content .batch-page .batch-attendance-pane-table th { font-size: 12px; }
+.batch-session-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.batch-session-actions .batch-text-action { white-space: nowrap; }
+.batch-attendance-pane-table .is-selected-session td { background: rgba(59, 130, 246, .13); }
+.batch-session-deleted { display: block; color: var(--batch-muted); }
+@container batch-list (max-width: 850px) {
+  .batch-attendance-split { grid-template-columns: minmax(0, 1fr); }
+  .batch-attendance-pane:last-child { grid-row: 1; }
+}
+@media (max-width: 900px) {
+  .batch-attendance-split { grid-template-columns: minmax(0, 1fr); }
+  .batch-attendance-pane:last-child { grid-row: 1; }
+}

@@ -4,7 +4,7 @@ import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessag
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
 import type { RowActionItem } from '@/components/RowActionsMenu';
 import { TablePagination, useTablePage } from '@/components/TablePagination';
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   batchApi,
@@ -26,7 +26,7 @@ type Row = Record<string, any>;
 type BatchRow = Row & { batchId: number; batchName: string };
 type RegistrationRow = Row & { registrationId: number; studentName: string; selected: boolean };
 type StudentRow = Row & { batchStudentId: number; registrationId: number; studentName: string; isPresent: boolean };
-type ScheduleTab = 'schedule' | 'sessions' | 'records';
+type ScheduleTab = 'schedule' | 'records';
 type ScheduleGenerationStatus = 'checking' | 'available' | 'generated' | 'unavailable';
 
 type BatchAction = RowActionItem & { icon: string };
@@ -414,8 +414,19 @@ export default function BatchManagement() {
   const [attendanceSessions, setAttendanceSessions] = useState<Row[]>([]);
   const [studentAttendanceRecords, setStudentAttendanceRecords] = useState<Row[]>([]);
   const [attendanceNames, setAttendanceNames] = useState<Map<number, string>>(() => new Map());
-  const [expandedAttendanceSession, setExpandedAttendanceSession] = useState<number | null>(null);
-  const attendanceGroups = useMemo(() => groupAttendanceRecords(studentAttendanceRecords), [studentAttendanceRecords]);
+  const [selectedAttendanceSession, setSelectedAttendanceSession] = useState<number | null>(null);
+  const attendanceGroups = useMemo(() => new Map(groupAttendanceRecords(studentAttendanceRecords)), [studentAttendanceRecords]);
+  const sessionKey = (row: Row) => attendanceSessionId(row) || Number(read(row, 'id') ?? 0);
+  const lectureName = (session: Row) => {
+    const lecture = schedules.find(row => Number(read(row, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0) ===
+      Number(read(session, 'batch_schedule_id', 'batchScheduleId') ?? 0));
+    return String(read(lecture ?? {}, 'content_name', 'contentName', 'topic_name', 'topicName') ?? 'Lecture unavailable');
+  };
+  const selectedSession = attendanceSessions.find(row => sessionKey(row) === selectedAttendanceSession);
+  const selectedRecords = selectedSession ? attendanceGroups.get(sessionKey(selectedSession)) ?? [] : [];
+  const activeRecords = selectedRecords.filter(row => !deleted(row));
+  const presentCount = activeRecords.filter(row => attendanceStatusValue(read(row, 'is_present', 'isPresent')) === true).length;
+  const absentCount = activeRecords.filter(row => attendanceStatusValue(read(row, 'is_present', 'isPresent')) === false).length;
   const [editingSessionId, setEditingSessionId] = useState(0);
   const [sessionEditDate, setSessionEditDate] = useState('');
   const [showCreate, setShowCreate] = useState(false);
@@ -653,7 +664,7 @@ export default function BatchManagement() {
     const tab = requestedTab ?? (sameBatch ? scheduleViewTab : 'schedule');
     const version = ++scheduleVersion.current;
     if (!requestedTab || !sameBatch) setScheduleCounts({});
-    if (!sameBatch || tab !== 'records') setExpandedAttendanceSession(null);
+    if (!sameBatch || tab !== 'records') setSelectedAttendanceSession(null);
     setScheduleBatch(row); setScheduleViewTab(tab);
     setEditingScheduleId(0); setEditingSessionId(0); setError(''); setScheduleError('');
     setLoadingSchedule(true);
@@ -707,29 +718,26 @@ export default function BatchManagement() {
         const [scheduleRows, allSessions, allAttendance, batchRoster] = await Promise.all([
           loadVerifiedSchedules(),
           batchScheduleAttendanceApi.getAll(),
-          tab === 'records' ? scheduleAttendanceApi.getAll() : [],
-          tab === 'records' ? batchStudentApi.getByBatch(row.batchId).catch(() => []) : [],
+          scheduleAttendanceApi.getAll(),
+          batchStudentApi.getByBatch(row.batchId).catch(() => []),
         ]);
         if (version !== scheduleVersion.current) return;
         const scheduleIds = new Set(scheduleRows.map((item) => Number(read(item, 'batch_schedule_id', 'batchScheduleId', 'id') ?? 0)));
         const batchSessions = allSessions.filter((item) => scheduleIds.has(Number(read(item, 'batch_schedule_id', 'batchScheduleId') ?? 0)));
-        if (tab === 'sessions') {
-          setAttendanceSessions(batchSessions);
-          count = batchSessions.length;
-        } else {
-          const sessionIds = new Set(batchSessions.map((item) => Number(read(item, 'schedule_attendance_id', 'scheduleAttendanceId', 'batch_schedule_attendance_id', 'id') ?? 0)));
-          const records = allAttendance.filter((item) => sessionIds.has(attendanceSessionId(item)));
-          const names = new Map<number, string>();
-          for (const student of batchRoster) {
-            const registrationId = attendanceRegistrationId(student);
-            const name = attendanceName(student);
-            if (registrationId > 0 && name) names.set(registrationId, name);
-          }
-          setAttendanceNames(names);
-          setStudentAttendanceRecords(records);
-          setExpandedAttendanceSession(previous => previous !== null && records.some(record => attendanceSessionId(record) === previous) ? previous : null);
-          count = records.length;
+        setSchedules(scheduleRows);
+        setAttendanceSessions(batchSessions);
+        const sessionIds = new Set(batchSessions.map(item => attendanceSessionId(item) || Number(read(item, 'id') ?? 0)).filter(id => id > 0));
+        const records = allAttendance.filter(item => sessionIds.has(attendanceSessionId(item)));
+        const names = new Map<number, string>();
+        for (const student of batchRoster) {
+          const registrationId = attendanceRegistrationId(student);
+          const name = attendanceName(student);
+          if (registrationId > 0 && name) names.set(registrationId, name);
         }
+        setAttendanceNames(names);
+        setStudentAttendanceRecords(records);
+        setSelectedAttendanceSession(previous => previous !== null && sessionIds.has(previous) ? previous : null);
+        count = records.length;
       }
       setScheduleCounts(previous => ({ ...previous, [tab]: count }));
     } catch (requestError: any) {
@@ -746,7 +754,7 @@ export default function BatchManagement() {
     setGenerationStatus('checking');
     closeStudentHistory();
     setScheduleBatch(null);
-    setExpandedAttendanceSession(null);
+    setSelectedAttendanceSession(null);
   }
 
   async function viewStudentHistory(batch: BatchRow, student: StudentRow) {
@@ -1237,7 +1245,7 @@ export default function BatchManagement() {
         </div>
       </div>
       <div className="batch-schedule-tabs" role="group" aria-label="Batch schedule sections">
-        {([['schedule', 'Schedule'], ['sessions', 'Attendance Sessions'], ['records', 'Attendance Records']] as const).map(([tab, label]) => (
+        {([['schedule', 'Schedule'], ['records', 'Attendance Records']] as const).map(([tab, label]) => (
           <button key={tab} type="button" className={scheduleViewTab === tab ? 'is-active' : ''} aria-pressed={scheduleViewTab === tab} disabled={saving}
             onClick={() => { if (scheduleViewTab !== tab) void viewSchedule(scheduleBatch, tab); }}>
             {label} {scheduleCounts[tab] !== undefined && <span className="batch-count">{scheduleCounts[tab]}</span>}
@@ -1280,97 +1288,97 @@ export default function BatchManagement() {
         {!schedules.length && <tr><td colSpan={6} className="batch-empty">No schedule entries found.</td></tr>}
       </tbody></table></div>}
       {editingScheduleId > 0 && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setEditingScheduleId(0)}><form onSubmit={submitScheduleEdit} className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="schedule-edit-title" onMouseDown={(event) => event.stopPropagation()}><header><h2 id="schedule-edit-title">Update Schedule</h2><button type="button" aria-label="Close schedule editor" onClick={() => setEditingScheduleId(0)}>×</button></header><div className="batch-form-grid"><label>Actual Date<input type="date" value={dateInput(scheduleEdit.actual_date)} onChange={(e) => setScheduleEdit({ ...scheduleEdit, actual_date: e.target.value ? batchDatePayload(e.target.value) : null })}/></label><label>Status<input value={String(scheduleEdit.status ?? '')} onChange={(e) => setScheduleEdit({ ...scheduleEdit, status: e.target.value })}/></label></div><footer><button type="button" className="batch-secondary" onClick={() => setEditingScheduleId(0)}>Cancel</button><button type="submit" className="batch-primary" disabled={saving}>Update</button></footer></form></div>, document.body)}
-      {!loadingSchedule && !scheduleError && scheduleViewTab === 'sessions' && <>
-      <div className="batch-table-heading batch-schedule-section-heading"><div><h2>Attendance Sessions</h2><p>Attendance session records for this batch</p></div><span className="batch-count">{attendanceSessions.length} sessions</span></div>
-      <div className="batch-table-scroll batch-schedule-table-scroll"><table className="batch-table batch-schedule-table batch-schedule-table-short"><thead><tr><th>Session ID</th><th>Schedule ID</th><th>Attendance Date</th><th>Actions</th></tr></thead><tbody>{attendanceSessions.map((item, index) => { const sessionId = Number(read(item, 'schedule_attendance_id', 'scheduleAttendanceId', 'batch_schedule_attendance_id', 'id') ?? 0); const isDeleted = deleted(item); return <tr key={sessionId || index}><td>{sessionId}</td><td>{Number(read(item, 'batch_schedule_id', 'batchScheduleId') ?? 0)}</td><td>{formatAttendanceDate(read(item, 'attendance_date', 'attendanceDate'))}</td><td><BatchActionButtons label={`Actions for attendance session ${sessionId}`} disabled={saving} actions={isDeleted ? [
-          { label: 'Restore session', icon: 'arrow-counterclockwise', onSelect: () => void restoreSession(item) },
-        ] : [
-          { label: 'Edit session', icon: 'pencil-square', onSelect: () => { setEditingSessionId(sessionId); setSessionEditDate(attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'))); } },
-          { label: 'Delete session', icon: 'trash', danger: true, onSelect: () => void removeSession(item) },
-        ]} /></td></tr>; })}{!attendanceSessions.length && <tr><td colSpan={4} className="batch-empty">No attendance sessions found.</td></tr>}</tbody></table></div>
-      </>}
       {editingSessionId > 0 && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setEditingSessionId(0)}><form onSubmit={submitSessionEdit} className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="attendance-edit-title" onMouseDown={(event) => event.stopPropagation()}><header><h2 id="attendance-edit-title">Edit Attendance Session</h2><button type="button" aria-label="Close attendance editor" onClick={() => setEditingSessionId(0)}>×</button></header><div className="batch-form-grid"><label>Attendance Date<input type="date" required value={sessionEditDate} onChange={(e) => setSessionEditDate(e.target.value)}/></label></div><footer><button type="button" className="batch-secondary" onClick={() => setEditingSessionId(0)}>Cancel</button><button type="submit" className="batch-primary" disabled={saving}>Update Session</button></footer></form></div>, document.body)}
-      {!loadingSchedule && !scheduleError && scheduleViewTab === 'records' && <>
-      <div className="batch-table-heading batch-schedule-section-heading">
-        <div>
-          <h2>Student Attendance Records</h2>
-          <p>Expand a session to view and manage student attendance.</p>
-        </div>
-        <span className="batch-count">{studentAttendanceRecords.length} records</span>
-      </div>
-      <div className="batch-table-scroll batch-schedule-table-scroll">
-        <table className="batch-table batch-schedule-table batch-schedule-table-short batch-attendance-sessions">
-          <thead>
-            <tr>
-              <th>Record ID</th>
-              <th>Session ID</th>
-              <th>Student Name</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {attendanceGroups.map(([sessionId, records]) => {
-              const expanded = expandedAttendanceSession === sessionId;
-              const expandable = records.length > 1;
-              const toggleSession = () => setExpandedAttendanceSession(previous => previous === sessionId ? null : sessionId);
-              return (
-                <Fragment key={sessionId}>
-                  {(expanded ? records : records.slice(0, 1)).map((item, index) => {
+      {!loadingSchedule && !scheduleError && scheduleViewTab === 'records' && (
+        <div className="batch-attendance-split">
+          <section className="batch-attendance-pane" aria-label="Student attendance records">
+            <div className="batch-table-heading">
+              <div>
+                <h2>Student Attendance Records</h2>
+                <p>{selectedSession ? lectureName(selectedSession) + ' · ' + formatAttendanceDate(read(selectedSession, 'attendance_date', 'attendanceDate')) : 'Select View Attendance from a lecture.'}</p>
+              </div>
+            </div>
+            {selectedSession && (
+              <div className="batch-attendance-totals" aria-live="polite">
+                <span>Total: <strong>{activeRecords.length}</strong></span>
+                <span>Present: <strong>{presentCount}</strong></span>
+                <span>Absent: <strong>{absentCount}</strong></span>
+                {activeRecords.length > presentCount + absentCount && <span>Unknown: {activeRecords.length - presentCount - absentCount}</span>}
+              </div>
+            )}
+            <div className="batch-table-scroll batch-attendance-pane-scroll">
+              <table className="batch-table batch-attendance-pane-table">
+                <thead><tr><th>#</th><th>Student Name</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {selectedRecords.map((item, index) => {
                     const recordId = Number(read(item, 'attendance_id', 'attendanceId', 'id') ?? 0);
-                    const registrationId = attendanceRegistrationId(item);
-                    const name = attendanceName(item) || attendanceNames.get(registrationId) ||
-                      (registrationId > 0 ? `Student unavailable (Reg #${registrationId})` : 'Student unavailable');
+                    const name = attendanceName(item) || attendanceNames.get(attendanceRegistrationId(item)) || 'Student unavailable';
+                    const status = attendanceStatusValue(read(item, 'is_present', 'isPresent'));
                     const isDeleted = deleted(item);
-                    const isPresent = attendancePresent(item);
-                    const groupStart = index === 0;
                     return (
-                      <tr key={recordId || index}
-                        className={groupStart && expandable
-                          ? `batch-attendance-session-row${expanded ? ' is-expanded' : ''}`
-                          : groupStart ? '' : 'batch-attendance-member-row'}
-                        onClick={groupStart && expandable ? toggleSession : undefined}>
-                        <td>{recordId}</td>
-                        <td>
-                          <div className="batch-attendance-session-cell">
-                            {groupStart && expandable ? (
-                              <button type="button" className="batch-attendance-expand" aria-expanded={expanded}
-                                aria-label={`${expanded ? 'Collapse' : 'Expand'} session ${sessionId}`}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  toggleSession();
-                                }}>
-                                <i className={`bi bi-chevron-${expanded ? 'up' : 'down'}`} aria-hidden="true" />
-                              </button>
-                            ) : <span className="batch-attendance-expand-spacer" aria-hidden="true" />}
-                            <span>{sessionId || '—'}</span>
-                          </div>
-                        </td>
+                      <tr key={recordId || index}>
+                        <td>{index + 1}</td>
                         <td>{name}</td>
+                        <td>{isDeleted ? 'Deleted' : status === null ? 'Unknown' : (
+                          <span className={`batch-attendance-badge ${status ? 'is-present' : 'is-absent'}`}>{status ? 'Present' : 'Absent'}</span>
+                        )}</td>
                         <td>
-                          <span className={`batch-attendance-badge ${isPresent ? 'is-present' : 'is-absent'}`}>
-                            {isPresent ? 'Present' : 'Absent'}
-                          </span>
-                        </td>
-                        <td onClick={(event) => event.stopPropagation()}>
-                          <BatchActionButtons label={`Actions for attendance record ${recordId}`} disabled={saving} actions={isDeleted ? [
+                          <BatchActionButtons label={`Attendance actions for ${name}`} disabled={saving || recordId <= 0} actions={isDeleted ? [
                             { label: 'Restore attendance', icon: 'arrow-counterclockwise', onSelect: () => void restoreStudentAttendance(item) },
                           ] : [
-                            { label: isPresent ? 'Mark absent' : 'Mark present', icon: isPresent ? 'person-x' : 'person-check', onSelect: () => void toggleStudentAttendance(item) },
+                            { label: status ? 'Mark absent' : 'Mark present', icon: status ? 'person-x' : 'person-check', disabled: status === null, onSelect: () => void toggleStudentAttendance(item) },
                             { label: 'Delete attendance', icon: 'trash', danger: true, onSelect: () => void removeStudentAttendance(item) },
                           ]} />
                         </td>
                       </tr>
                     );
                   })}
-                </Fragment>
-              );
-            })}
-            {!attendanceGroups.length && <tr><td colSpan={5} className="batch-empty">No individual attendance records found.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      </>}
+                  {!selectedRecords.length && <tr><td colSpan={4} className="batch-empty">{selectedSession ? 'No saved attendance records for this lecture.' : 'Select a lecture to view student attendance.'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="batch-attendance-pane" aria-label="Attendance sessions">
+            <div className="batch-table-heading">
+              <h2>Lecture Attendance</h2>
+              <span className="batch-count">{attendanceSessions.length} sessions</span>
+            </div>
+            <div className="batch-table-scroll batch-attendance-pane-scroll">
+              <table className="batch-table batch-attendance-pane-table">
+                <thead><tr><th>Lecture Name</th><th>Date</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {attendanceSessions.map((item, index) => {
+                    const id = sessionKey(item);
+                    const name = lectureName(item);
+                    const isDeleted = deleted(item);
+                    return (
+                      <tr key={id || index} className={selectedAttendanceSession === id ? 'is-selected-session' : undefined}>
+                        <td>{name}{isDeleted && <small className="batch-session-deleted">Deleted</small>}</td>
+                        <td>{formatAttendanceDate(read(item, 'attendance_date', 'attendanceDate'))}</td>
+                        <td>
+                          <div className="batch-session-actions">
+                            <button type="button" className="batch-secondary batch-text-action" disabled={saving || id <= 0}
+                              aria-pressed={selectedAttendanceSession === id} onClick={() => setSelectedAttendanceSession(id)}>
+                              View Attendance
+                            </button>
+                            <BatchActionButtons label={`Session actions for ${name}`} disabled={saving || id <= 0} actions={isDeleted ? [
+                              { label: 'Restore session', icon: 'arrow-counterclockwise', onSelect: () => void restoreSession(item) },
+                            ] : [
+                              { label: 'Edit session', icon: 'pencil-square', onSelect: () => { setEditingSessionId(id); setSessionEditDate(attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'))); } },
+                              { label: 'Delete session', icon: 'trash', danger: true, onSelect: () => void removeSession(item) },
+                            ]} />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {!attendanceSessions.length && <tr><td colSpan={3} className="batch-empty">No attendance sessions found.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
     </section> : <>
       <div className="batch-tabs"><button type="button" className={tab === 'active' ? 'active' : ''} onClick={() => setTab('active')}>Active Batches <span>{active.length}</span></button><button type="button" className={tab === 'deleted' ? 'active' : ''} onClick={() => setTab('deleted')}>Deleted Batches <span>{removed.length}</span></button></div>
       <section className="batch-table-card batch-list-card">
