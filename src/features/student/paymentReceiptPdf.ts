@@ -306,7 +306,7 @@ function fitText(doc: jsPDF, value: string, width: number, preferredSize: number
   }
 }
 
-async function renderReceipt(receipt: ReceiptData): Promise<void> {
+async function renderReceipt(receipt: ReceiptData): Promise<Blob> {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const width = doc.internal.pageSize.getWidth();
@@ -453,19 +453,38 @@ async function renderReceipt(receipt: ReceiptData): Promise<void> {
   doc.setFontSize(10);
   doc.text('Thank you for your payment.', edge, footerY + 11);
 
-  doc.save('CIIT-Payment-Receipt-' + receipt.paymentId + '.pdf');
+  return doc.output('blob');
 }
 
-/** Keep the official download available if the financial data is incomplete. */
-async function downloadOfficialReceipt(registrationId: number, paymentId: number): Promise<void> {
-  const blob = await studentApi.downloadInvoice(registrationId, paymentId);
+/** Use the same verified receipt data and official fallback for preview and download. */
+export async function createPaymentReceiptPdf(request: PaymentReceiptRequest): Promise<{ blob: Blob; source: 'premium' | 'official' }> {
+  if (!positiveId(request.paymentId) || !positiveId(request.registrationId)) {
+    throw new Error('Valid payment and registration identifiers are required.');
+  }
+
+  let receipt: ReceiptData | null = null;
+  if (positiveId(request.studentId)) {
+    try {
+      receipt = await loadReceipt(request);
+    } catch {
+      // Preserve the official invoice fallback when complete data is unavailable.
+    }
+  }
+  if (receipt) return { blob: await renderReceipt(receipt), source: 'premium' };
+
+  const blob = await studentApi.downloadInvoice(request.registrationId, request.paymentId);
   if (!(blob instanceof Blob) || blob.size < 5 || await blob.slice(0, 5).text() !== '%PDF-') {
     throw new Error('The invoice service did not return a valid PDF.');
   }
-  const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+  return { blob: new Blob([blob], { type: 'application/pdf' }), source: 'official' };
+}
+
+export async function downloadPremiumPaymentReceipt(request: PaymentReceiptRequest): Promise<'premium' | 'official'> {
+  const { blob, source } = await createPaymentReceiptPdf(request);
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'CIIT-Payment-Receipt-' + paymentId + '.pdf';
+  anchor.download = 'CIIT-Payment-Receipt-' + request.paymentId + '.pdf';
   try {
     document.body.appendChild(anchor);
     anchor.click();
@@ -473,30 +492,5 @@ async function downloadOfficialReceipt(registrationId: number, paymentId: number
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
-}
-
-export async function downloadPremiumPaymentReceipt(request: PaymentReceiptRequest): Promise<'premium' | 'official'> {
-  if (!positiveId(request.paymentId) || !positiveId(request.registrationId)) {
-    throw new Error('Valid payment and registration identifiers are required.');
-  }
-  if (!positiveId(request.studentId)) {
-    await downloadOfficialReceipt(request.registrationId, request.paymentId);
-    return 'official';
-  }
-
-  let receipt: ReceiptData | null = null;
-  try {
-    receipt = await loadReceipt(request);
-  } catch {
-    // An unavailable data endpoint must not prevent the existing official
-    // invoice service from handling the authorized receipt request.
-  }
-
-  if (receipt) {
-    await renderReceipt(receipt);
-    return 'premium';
-  }
-
-  await downloadOfficialReceipt(request.registrationId, request.paymentId);
-  return 'official';
+  return source;
 }

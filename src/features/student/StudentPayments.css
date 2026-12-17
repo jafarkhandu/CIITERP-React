@@ -57,3 +57,29 @@ html[data-theme="dark"] .ciit-content .ciit-payments-compact .ciit-data-card {
 .ciit-payment-modal .ciit-fee-summary {
   padding: 8px 10px;
 }
+
+/* Transaction actions stay together without wrapping button labels. */
+.ciit-content .ciit-payments-compact .ciit-payment-transactions td:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.ciit-payment-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.ciit-payment-row-actions > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.ciit-payment-receipt-preview {
+  display: block;
+  width: 100%;
+  height: min(68dvh, 760px);
+  border: 1px solid var(--ciit-border);
+  background: #fff;
+}
