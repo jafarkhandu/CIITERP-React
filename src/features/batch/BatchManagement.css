@@ -1408,7 +1408,7 @@ html[data-theme="dark"] .batch-danger-action {
 /* Combined attendance workspace, scoped to the selected batch. */
 .batch-attendance-split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   align-items: start;
   gap: 14px;
   padding: 12px;
@@ -1454,9 +1454,7 @@ html[data-theme="dark"] .batch-danger-action {
 .batch-session-deleted { display: block; color: var(--batch-muted); }
 @container batch-list (max-width: 850px) {
   .batch-attendance-split { grid-template-columns: minmax(0, 1fr); }
-  .batch-attendance-pane:last-child { grid-row: 1; }
 }
 @media (max-width: 900px) {
   .batch-attendance-split { grid-template-columns: minmax(0, 1fr); }
-  .batch-attendance-pane:last-child { grid-row: 1; }
 }

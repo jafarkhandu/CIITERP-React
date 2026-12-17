@@ -1291,6 +1291,45 @@ export default function BatchManagement() {
       {editingSessionId > 0 && createPortal(<div className="batch-modal-backdrop" onMouseDown={() => setEditingSessionId(0)}><form onSubmit={submitSessionEdit} className="batch-modal batch-modal-small" role="dialog" aria-modal="true" aria-labelledby="attendance-edit-title" onMouseDown={(event) => event.stopPropagation()}><header><h2 id="attendance-edit-title">Edit Attendance Session</h2><button type="button" aria-label="Close attendance editor" onClick={() => setEditingSessionId(0)}>×</button></header><div className="batch-form-grid"><label>Attendance Date<input type="date" required value={sessionEditDate} onChange={(e) => setSessionEditDate(e.target.value)}/></label></div><footer><button type="button" className="batch-secondary" onClick={() => setEditingSessionId(0)}>Cancel</button><button type="submit" className="batch-primary" disabled={saving}>Update Session</button></footer></form></div>, document.body)}
       {!loadingSchedule && !scheduleError && scheduleViewTab === 'records' && (
         <div className="batch-attendance-split">
+          <section className="batch-attendance-pane" aria-label="Attendance sessions">
+            <div className="batch-table-heading">
+              <h2>Lecture Attendance</h2>
+              <span className="batch-count">{attendanceSessions.length} sessions</span>
+            </div>
+            <div className="batch-table-scroll batch-attendance-pane-scroll">
+              <table className="batch-table batch-attendance-pane-table">
+                <thead><tr><th>Lecture Name</th><th>Date</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {attendanceSessions.map((item, index) => {
+                    const id = sessionKey(item);
+                    const name = lectureName(item);
+                    const isDeleted = deleted(item);
+                    return (
+                      <tr key={id || index} className={selectedAttendanceSession === id ? 'is-selected-session' : undefined}>
+                        <td>{name}{isDeleted && <small className="batch-session-deleted">Deleted</small>}</td>
+                        <td>{formatAttendanceDate(read(item, 'attendance_date', 'attendanceDate'))}</td>
+                        <td>
+                          <div className="batch-session-actions">
+                            <button type="button" className="batch-secondary batch-text-action" disabled={saving || id <= 0}
+                              aria-pressed={selectedAttendanceSession === id} onClick={() => setSelectedAttendanceSession(id)}>
+                              View Attendance
+                            </button>
+                            <BatchActionButtons label={`Session actions for ${name}`} disabled={saving || id <= 0} actions={isDeleted ? [
+                              { label: 'Restore session', icon: 'arrow-counterclockwise', onSelect: () => void restoreSession(item) },
+                            ] : [
+                              { label: 'Edit session', icon: 'pencil-square', onSelect: () => { setEditingSessionId(id); setSessionEditDate(attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'))); } },
+                              { label: 'Delete session', icon: 'trash', danger: true, onSelect: () => void removeSession(item) },
+                            ]} />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {!attendanceSessions.length && <tr><td colSpan={3} className="batch-empty">No attendance sessions found.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
           <section className="batch-attendance-pane" aria-label="Student attendance records">
             <div className="batch-table-heading">
               <div>
@@ -1334,45 +1373,6 @@ export default function BatchManagement() {
                     );
                   })}
                   {!selectedRecords.length && <tr><td colSpan={4} className="batch-empty">{selectedSession ? 'No saved attendance records for this lecture.' : 'Select a lecture to view student attendance.'}</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <section className="batch-attendance-pane" aria-label="Attendance sessions">
-            <div className="batch-table-heading">
-              <h2>Lecture Attendance</h2>
-              <span className="batch-count">{attendanceSessions.length} sessions</span>
-            </div>
-            <div className="batch-table-scroll batch-attendance-pane-scroll">
-              <table className="batch-table batch-attendance-pane-table">
-                <thead><tr><th>Lecture Name</th><th>Date</th><th>Actions</th></tr></thead>
-                <tbody>
-                  {attendanceSessions.map((item, index) => {
-                    const id = sessionKey(item);
-                    const name = lectureName(item);
-                    const isDeleted = deleted(item);
-                    return (
-                      <tr key={id || index} className={selectedAttendanceSession === id ? 'is-selected-session' : undefined}>
-                        <td>{name}{isDeleted && <small className="batch-session-deleted">Deleted</small>}</td>
-                        <td>{formatAttendanceDate(read(item, 'attendance_date', 'attendanceDate'))}</td>
-                        <td>
-                          <div className="batch-session-actions">
-                            <button type="button" className="batch-secondary batch-text-action" disabled={saving || id <= 0}
-                              aria-pressed={selectedAttendanceSession === id} onClick={() => setSelectedAttendanceSession(id)}>
-                              View Attendance
-                            </button>
-                            <BatchActionButtons label={`Session actions for ${name}`} disabled={saving || id <= 0} actions={isDeleted ? [
-                              { label: 'Restore session', icon: 'arrow-counterclockwise', onSelect: () => void restoreSession(item) },
-                            ] : [
-                              { label: 'Edit session', icon: 'pencil-square', onSelect: () => { setEditingSessionId(id); setSessionEditDate(attendanceCalendarDate(read(item, 'attendance_date', 'attendanceDate'))); } },
-                              { label: 'Delete session', icon: 'trash', danger: true, onSelect: () => void removeSession(item) },
-                            ]} />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!attendanceSessions.length && <tr><td colSpan={3} className="batch-empty">No attendance sessions found.</td></tr>}
                 </tbody>
               </table>
             </div>
