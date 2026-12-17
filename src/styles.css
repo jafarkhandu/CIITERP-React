@@ -2131,3 +2131,55 @@ body .ciit-student-public-shell .sp-student-detail-toggle {
     height: 36px;
   }
 }
+
+
+/* Dark-mode interaction palette shared by feature buttons, including portals.
+   Keep semantic actions distinct and leave disabled controls unchanged. */
+html[data-theme="dark"] {
+  --ciit-action-hover-bg: #29435f;
+  --ciit-action-hover-text: #f1f6ff;
+  --ciit-action-hover-border: #6584aa;
+}
+
+html[data-theme="dark"] body :is(
+  .batch-secondary, .course-secondary-btn, .enquiry-secondary-btn,
+  .lead-secondary-btn, .employee-secondary-btn, .employee-clear-btn,
+  .dt-secondary, .refresh-btn, .clear-btn, .ciit-row-single-action,
+  .batch-actions button, .course-actions button, .enquiry-actions button,
+  .employee-actions button, .dt-row-actions button, .lead-row-actions button,
+  .employee-pagination button, .lead-export-menu button,
+  .batch-tabs button, .batch-schedule-tabs button, .enquiry-tabs button,
+  .lead-tabs button, .cd-tabs button, .cd-topic-toggle,
+  .cmp-login .password-toggle, .ciit-icon-button,
+  .btn-light, .btn-outline-light, .btn-outline-secondary, .btn-outline-dark,
+  .fm-toolbar button:not(.fm-primary), .fm-modal footer > button:first-child
+):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) {
+  background: var(--ciit-action-hover-bg) !important;
+  color: var(--ciit-action-hover-text) !important;
+  border-color: var(--ciit-action-hover-border) !important;
+}
+
+html[data-theme="dark"] body :is(
+  .batch-danger-action, .batch-actions button.remove,
+  .ciit-row-single-action.is-danger, .ciit-row-actions-menu button.is-danger,
+  .fm-delete, .btn-danger, .btn-outline-danger
+):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) {
+  background: #642b40 !important;
+  color: #ffe4e9 !important;
+  border-color: #b76b83 !important;
+}
+
+html[data-theme="dark"] body :is(
+  .batch-actions button.restore, .btn-outline-success
+):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) {
+  background: #23533e !important;
+  color: #e0ffed !important;
+  border-color: #589d79 !important;
+}
+
+/* Dashboard links have a later light-mode hover declaration in their feature CSS. */
+html[data-theme="dark"] body .dashboard-quick-card:is(:hover, :focus-visible) {
+  background: #29435f !important;
+  color: #f1f6ff !important;
+  border-color: #6584aa !important;
+}
