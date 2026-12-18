@@ -10,6 +10,11 @@ type EditableField = 'studentName' | 'lastName' | 'emailAddress' | 'mobileNumber
   | 'localAddress' | 'permanentAddress';
 
 interface Props {
+  studentCode: string;
+  studentName: string;
+  email: string;
+  qualification: string;
+  branch: string;
   studentId: number | null;
   profile: ProfileRecord | null;
   registration: ProfileRecord | null;
@@ -93,7 +98,7 @@ function getInitialDraft(payload: StudentMyProfilePayload): Record<EditableField
   return draft;
 }
 
-export default function StudentProfileEditor({ studentId, profile, registration, loading, error, onSaved }: Props) {
+export default function StudentProfileEditor({ studentCode, studentName, email, qualification, branch, studentId, profile, registration, loading, error, onSaved }: Props) {
   const snapshot = fullPayload(profile, registration, studentId);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<EditableField, string> | null>(null);
@@ -142,44 +147,89 @@ export default function StudentProfileEditor({ studentId, profile, registration,
     }
   }
 
-  if (!studentId) return null;
-  return <div className="sp-profile-editor">
-    {!editing ? (
-      <div className="sp-profile-edit-actions">
-        <button type="button" className="sp-profile-edit-button" onClick={beginEdit}
-          disabled={loading || !snapshot?.payload}>Edit profile</button>
+  function value(key: EditableField, fallback = 'Not available') {
+    const original = profile ? existingValue(profile, registration, aliases[key])
+      : registration ? existingValue(registration, null, aliases[key]) : undefined;
+    return original == null || original === '' ? fallback : String(original);
+  }
+
+  function field(key: EditableField, fallback?: string) {
+    if (!editing) return value(key, fallback);
+    const config = fields.find(item => item.key === key)!;
+    const update = (text: string) => setDraft(current => current ? { ...current, [key]: text } : current);
+    return key === 'localAddress' || key === 'permanentAddress' ? (
+      <textarea aria-label={config.label} value={draft?.[key] ?? ''} maxLength={500}
+        rows={2} disabled={saving} onChange={event => update(event.target.value)} />
+    ) : (
+      <input aria-label={config.label} type={config.type ?? 'text'} value={draft?.[key] ?? ''}
+        required={config.required} maxLength={config.type === 'tel' ? 16 : 150}
+        disabled={saving} onChange={event => update(event.target.value)} />
+    );
+  }
+
+  return (
+    <section className="sp-panel sp-personal-panel" aria-labelledby="sp-profile-details-title">
+      <form className="sp-profile-edit-form" onSubmit={event => void submit(event)}>
+        <div className="sp-personal-heading">
+          <h2 id="sp-profile-details-title">Personal Details</h2>
+          <div className="sp-profile-edit-actions">
+            {editing ? (
+              <>
+                <button type="submit" className="sp-profile-edit-button" disabled={saving}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </button>
+                <button type="button" className="sp-profile-cancel-button" disabled={saving}
+                  onClick={() => { setEditing(false); setDraft(null); setMessage(''); }}>Cancel</button>
+              </>
+            ) : (
+              <button type="button" className="sp-profile-edit-button" onClick={beginEdit}
+                disabled={loading || !snapshot?.payload}>Edit profile</button>
+            )}
+          </div>
+        </div>
+        <table className="sp-account-table sp-personal-table" aria-labelledby="sp-profile-details-title">
+          <tbody>
+            <tr><th scope="row">Student Code</th><td>{studentCode}</td></tr>
+            <tr>
+              <th scope="row">Student Name</th>
+              <td className="sp-profile-edit-field">
+                {editing ? <div className="sp-name-inputs">{field('studentName')}{field('lastName')}</div>
+                  : [value('studentName', studentName), value('lastName', '')].filter(Boolean).join(' ')}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Contact</th>
+              <td className="sp-profile-edit-field">
+                <div className="sp-personal-value"><span>Mobile</span>{field('mobileNumber')}</div>
+                <div className="sp-personal-value"><span>WhatsApp</span>{field('whatsappNumber')}</div>
+              </td>
+            </tr>
+            <tr><th scope="row">Email</th><td className="sp-profile-edit-field">{field('emailAddress', email)}</td></tr>
+            <tr>
+              <th scope="row">Parent Info</th>
+              <td className="sp-profile-edit-field">
+                <div className="sp-personal-value"><span>Name</span>{field('parentName')}</div>
+                <div className="sp-personal-value"><span>Contact</span>{field('parentNumber')}</div>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Address</th>
+              <td className="sp-profile-edit-field">
+                <div className="sp-personal-value"><span>Local</span>{field('localAddress')}</div>
+                <div className="sp-personal-value"><span>Permanent</span>{field('permanentAddress')}</div>
+              </td>
+            </tr>
+            <tr><th scope="row">Qualification</th><td className="sp-profile-edit-field">{field('qualification', qualification)}</td></tr>
+            <tr><th scope="row">Branch</th><td>{branch}</td></tr>
+          </tbody>
+        </table>
         {loading && <p className="sp-muted" role="status">Loading editable profile…</p>}
         {!loading && error && <AutoDismissAlert as="p" className="sp-muted" message={error} />}
         {!loading && snapshot && !!snapshot.missing.length && (
           <AutoDismissAlert as="p" className="sp-muted" message={`Profile editing is unavailable because the backend did not return all the original fields (${snapshot.missing.join(', ')}). No incomplete profile will be submitted.`} />
         )}
-      </div>
-    ) : (
-      <form className="sp-profile-edit-form" onSubmit={(event) => void submit(event)}>
-        <p className="sp-muted">Your student ID, branch and Aadhaar document are kept unchanged.</p>
-        <table className="sp-account-table" aria-label="Edit profile"><tbody>
-          {fields.filter(field => field.key !== 'lastName').map(field => <tr key={field.key}>
-            <th scope="row"><label htmlFor={`sp-edit-${field.key}`}>{field.label}</label></th>
-            <td className="sp-profile-edit-field">
-            {field.key === 'localAddress' || field.key === 'permanentAddress'
-              ? <textarea id={`sp-edit-${field.key}`} value={draft?.[field.key] ?? ''} maxLength={500} rows={2}
-                  onChange={event => setDraft(current => current ? { ...current, [field.key]: event.target.value } : current)} />
-              : <input id={`sp-edit-${field.key}`} type={field.type ?? 'text'} value={draft?.[field.key] ?? ''}
-                  required={field.required} maxLength={field.type === 'tel' ? 16 : 150}
-                  onChange={event => setDraft(current => current ? { ...current, [field.key]: event.target.value } : current)} />}
-              {field.key === 'studentName' && (
-                <input aria-label="Surname" placeholder="Surname" value={draft?.lastName ?? ''} maxLength={150}
-                  onChange={event => setDraft(current => current ? { ...current, lastName: event.target.value } : current)} />
-              )}
-            </td>
-          </tr>)}
-        </tbody></table>
-        <div className="sp-profile-edit-actions">
-          <button type="submit" className="sp-profile-edit-button" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
-          <button type="button" className="sp-profile-cancel-button" onClick={() => { setEditing(false); setDraft(null); setMessage(''); }} disabled={saving}>Cancel</button>
-        </div>
+        {message && <p className="sp-muted" role="status">{message}</p>}
       </form>
-    )}
-    {message && <p className="sp-muted" role="status">{message}</p>}
-  </div>;
+    </section>
+  );
 }

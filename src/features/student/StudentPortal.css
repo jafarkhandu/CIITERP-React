@@ -1717,3 +1717,73 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-dashboard-dock .sp-mosaic
   .ciit-student-public-shell .sp-account-table th,
   .ciit-student-public-shell .sp-account-table td { padding: 7px; }
 }
+
+/* Keep profile identity, personal details and password in independent panels. */
+.ciit-student-public-shell .sp-my-profile {
+  gap: 14px;
+}
+.ciit-student-public-shell .sp-personal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ciit-student-public-shell .sp-personal-heading h2 {
+  margin: 0;
+  font-size: 12px;
+}
+.ciit-student-public-shell .sp-my-profile .sp-account-table {
+  border: 1px solid var(--ciit-border, #cbd5e1);
+  background: var(--ciit-surface, #fff);
+}
+.ciit-student-public-shell .sp-my-profile .sp-account-table th,
+.ciit-student-public-shell .sp-my-profile .sp-account-table td {
+  border: 1px solid var(--ciit-border, #cbd5e1);
+  padding: 7px 12px;
+  font-size: 11px;
+}
+.ciit-student-public-shell .sp-my-profile .sp-account-table th {
+  width: 24%;
+  background: #eef3f9;
+  color: #334155;
+}
+html[data-theme="dark"] .ciit-student-public-shell .sp-my-profile .sp-account-table th {
+  background: #20334b;
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .ciit-student-public-shell .sp-my-profile .sp-account-table td {
+  background: #152438;
+  border-color: #34465c;
+}
+html[data-theme="dark"] .ciit-student-public-shell .sp-my-profile .sp-account-table th {
+  border-color: #34465c;
+}
+.ciit-student-public-shell .sp-personal-table td.sp-profile-edit-field {
+  font-weight: 500;
+}
+.ciit-student-public-shell .sp-personal-value {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.ciit-student-public-shell .sp-personal-value > span {
+  color: var(--ciit-muted);
+}
+.ciit-student-public-shell .sp-name-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ciit-student-public-shell .sp-my-profile .sp-profile-edit-field input,
+.ciit-student-public-shell .sp-my-profile .sp-profile-edit-field textarea {
+  padding: 6px 9px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+@media (max-width: 600px) {
+  .ciit-student-public-shell .sp-my-profile .sp-account-table th { width: 34%; }
+  .ciit-student-public-shell .sp-personal-value,
+  .ciit-student-public-shell .sp-name-inputs { grid-template-columns: minmax(0, 1fr); }
+}

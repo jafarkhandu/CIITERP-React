@@ -600,7 +600,7 @@ export default function StudentAccount() {
           {activeSection === 'student-profile' && (
             <div className="sp-my-profile" id="student-profile">
               
-              <section className="sp-panel sp-profile-glass" aria-labelledby="sp-profile-details-title">
+              <section className="sp-panel sp-profile-glass sp-profile-photo-panel" aria-label="Profile photo">
                 <div className="sp-my-profile-photo">
                   <div className="sp-my-profile-avatar">
                     {profilePhoto ? <img src={profilePhoto} alt="Your selected profile photo" onError={handlePhotoDisplayError} /> : studentName.charAt(0).toUpperCase()}
@@ -627,30 +627,13 @@ export default function StudentAccount() {
                     {(photoUploading || photoMessage) && <p role="status" className="sp-muted">{photoUploading ? 'Uploading profile photo…' : photoMessage}</p>}
                   </div>
                 </div>
-                <div className="sp-profile-divider" aria-hidden="true" />
-                <h2 id="sp-profile-details-title" className="sp-profile-details-title">Personal Details</h2>
-                <table className="sp-account-table" aria-labelledby="sp-profile-details-title">
-                  <tbody>
-                    <tr><th scope="row">Student Code</th><td>{display(studentCode)}</td></tr>
-                    <tr><th scope="row">Student Name</th><td>{[studentName, readField(studentDetails, 'lastName', 'last_Name', 'LastName') ?? readField(studentRecord, 'lastName', 'last_Name', 'LastName')].filter(Boolean).join(' ')}</td></tr>
-                    <tr><th scope="row">Contact</th><td>
-                      <div>Mobile: {display(readField(studentDetails, 'mobileNumber', 'mobile_Number') ?? readField(studentRecord, 'mobileNumber', 'mobile_Number'))}</div>
-                      <div>WhatsApp: {display(readField(studentDetails, 'whatsappNumber', 'whatsapp_Number', 'WhatsAppNumber') ?? readField(studentRecord, 'whatsappNumber', 'whatsapp_Number', 'WhatsAppNumber'))}</div>
-                    </td></tr>
-                    <tr><th scope="row">Email</th><td>{display(readField(studentDetails, 'emailAddress', 'email_Address') || readField(studentRecord, 'emailAddress', 'email_Address') || identity.email || session.email)}</td></tr>
-                    <tr><th scope="row">Parent Info</th><td>
-                      <div>Name: {display(readField(studentDetails, 'parentName', 'parent_Name', 'ParentName') ?? readField(studentRecord, 'parentName', 'parent_Name', 'ParentName'))}</div>
-                      <div>Contact: {display(readField(studentDetails, 'parentNumber', 'parent_Number', 'ParentNumber') ?? readField(studentRecord, 'parentNumber', 'parent_Number', 'ParentNumber'))}</div>
-                    </td></tr>
-                    <tr><th scope="row">Address</th><td>
-                      <div>Local: {display(readField(studentDetails, 'localAddress', 'local_Address', 'LocalAddress') ?? readField(studentRecord, 'localAddress', 'local_Address', 'LocalAddress'))}</div>
-                      <div>Permanent: {display(readField(studentDetails, 'permanentAddress', 'permanent_Address', 'PermanentAddress') ?? readField(studentRecord, 'permanentAddress', 'permanent_Address', 'PermanentAddress'))}</div>
-                    </td></tr>
-                    <tr><th scope="row">Qualification</th><td>{display(qualification)}</td></tr>
-                    <tr><th scope="row">Branch</th><td>{display(readField(studentRecord, 'branchName', 'branch_Name'))}</td></tr>
-                  </tbody>
-                </table>
+              </section>
                 <StudentProfileEditor
+                  studentCode={display(studentCode)}
+                  studentName={studentName}
+                  email={display(identity.email || session.email)}
+                  qualification={display(qualification)}
+                  branch={display(readField(studentRecord, 'branchName', 'branch_Name'))}
                   studentId={studentId}
                   profile={studentDetails}
                   registration={studentRecord}
@@ -658,7 +641,6 @@ export default function StudentAccount() {
                   error={detailsError}
                   onSaved={updated => setStudentDetails(current => current ? { ...current, ...updated } : current)}
                 />
-              </section>
               <StudentChangePassword key={session.generation} />
             </div>
           )}
