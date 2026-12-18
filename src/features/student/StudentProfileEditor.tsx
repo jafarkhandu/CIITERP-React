@@ -1,7 +1,7 @@
 import { apiErrorMessage } from '@/core/http/errors';
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, useRef } from 'react';
 import { studentApi, type StudentMyProfilePayload } from '@/api/studentApi';
 
 type ProfileRecord = Record<string, unknown>;
@@ -103,6 +103,7 @@ export default function StudentProfileEditor({ studentCode, studentName, email, 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<EditableField, string> | null>(null);
   const [saving, setSaving] = useState(false);
+  const updateRequested = useRef(false);
   const [message, setMessage] = useAutoDismissMessage();
 
   useEffect(() => {
@@ -113,6 +114,7 @@ export default function StudentProfileEditor({ studentCode, studentName, email, 
 
   function beginEdit() {
     if (!snapshot?.payload) return;
+    updateRequested.current = false;
     setDraft(getInitialDraft(snapshot.payload));
     setEditing(true);
     setMessage('');
@@ -120,7 +122,9 @@ export default function StudentProfileEditor({ studentCode, studentName, email, 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!snapshot?.payload || !draft || !studentId || saving) return;
+    if (!updateRequested.current) return;
+    updateRequested.current = false;
+    if (!editing || !snapshot?.payload || !draft || !studentId || saving) return;
     const next = { ...snapshot.payload, ...draft, studentId };
     next.studentName = next.studentName.trim();
     next.lastName = next.lastName.trim();
@@ -129,6 +133,11 @@ export default function StudentProfileEditor({ studentCode, studentName, email, 
     if (!next.studentName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.emailAddress)
         || !/^\+?[0-9 -]{7,16}$/.test(next.mobileNumber)) {
       setMessage('Enter a name, valid email address, and valid mobile number.');
+      return;
+    }
+
+    if (fields.every(({ key }) => next[key] === snapshot.payload[key])) {
+      setMessage('No changes to update.');
       return;
     }
 
@@ -158,10 +167,10 @@ export default function StudentProfileEditor({ studentCode, studentName, email, 
     const config = fields.find(item => item.key === key)!;
     const update = (text: string) => setDraft(current => current ? { ...current, [key]: text } : current);
     return key === 'localAddress' || key === 'permanentAddress' ? (
-      <textarea aria-label={config.label} value={draft?.[key] ?? ''} maxLength={500}
+      <textarea aria-label={config.label} placeholder={config.label} value={draft?.[key] ?? ''} maxLength={500}
         rows={2} disabled={saving} onChange={event => update(event.target.value)} />
     ) : (
-      <input aria-label={config.label} type={config.type ?? 'text'} value={draft?.[key] ?? ''}
+      <input aria-label={config.label} placeholder={config.label} type={config.type ?? 'text'} value={draft?.[key] ?? ''}
         required={config.required} maxLength={config.type === 'tel' ? 16 : 150}
         disabled={saving} onChange={event => update(event.target.value)} />
     );
@@ -169,24 +178,31 @@ export default function StudentProfileEditor({ studentCode, studentName, email, 
 
   return (
     <section className="sp-panel sp-personal-panel" aria-labelledby="sp-profile-details-title">
-      <form className="sp-profile-edit-form" onSubmit={event => void submit(event)}>
         <div className="sp-personal-heading">
           <h2 id="sp-profile-details-title">Personal Details</h2>
           <div className="sp-profile-edit-actions">
             {editing ? (
               <>
-                <button type="submit" className="sp-profile-edit-button" disabled={saving}>
-                  {saving ? 'Saving…' : 'Save changes'}
+                <button key="update" type="button" className="sp-profile-edit-button" disabled={saving}
+                  onClick={() => {
+                    const form = document.getElementById('sp-personal-edit-form');
+                    if (!(form instanceof HTMLFormElement) || !form.reportValidity()) return;
+                    updateRequested.current = true;
+                    form.requestSubmit();
+                    updateRequested.current = false;
+                  }}>
+                  {saving ? 'Saving…' : 'Update'}
                 </button>
                 <button type="button" className="sp-profile-cancel-button" disabled={saving}
                   onClick={() => { setEditing(false); setDraft(null); setMessage(''); }}>Cancel</button>
               </>
             ) : (
-              <button type="button" className="sp-profile-edit-button" onClick={beginEdit}
+              <button key="edit" type="button" className="sp-profile-edit-button" onClick={beginEdit}
                 disabled={loading || !snapshot?.payload}>Edit profile</button>
             )}
           </div>
         </div>
+      <form id="sp-personal-edit-form" className="sp-profile-edit-form" onSubmit={event => void submit(event)}>
         <table className="sp-account-table sp-personal-table" aria-labelledby="sp-profile-details-title">
           <tbody>
             <tr><th scope="row">Student Code</th><td>{studentCode}</td></tr>
@@ -200,23 +216,23 @@ export default function StudentProfileEditor({ studentCode, studentName, email, 
             <tr>
               <th scope="row">Contact</th>
               <td className="sp-profile-edit-field">
-                <div className="sp-personal-value"><span>Mobile</span>{field('mobileNumber')}</div>
-                <div className="sp-personal-value"><span>WhatsApp</span>{field('whatsappNumber')}</div>
+                {editing ? <div className="sp-name-inputs">{field('mobileNumber')}{field('whatsappNumber')}</div>
+                  : [value('mobileNumber', ''), value('whatsappNumber', '')].filter(Boolean).join(', ') || '—'}
               </td>
             </tr>
             <tr><th scope="row">Email</th><td className="sp-profile-edit-field">{field('emailAddress', email)}</td></tr>
             <tr>
               <th scope="row">Parent Info</th>
               <td className="sp-profile-edit-field">
-                <div className="sp-personal-value"><span>Name</span>{field('parentName')}</div>
-                <div className="sp-personal-value"><span>Contact</span>{field('parentNumber')}</div>
+                {editing ? <div className="sp-name-inputs">{field('parentName')}{field('parentNumber')}</div>
+                  : [value('parentName', ''), value('parentNumber', '')].filter(Boolean).join(', ') || '—'}
               </td>
             </tr>
             <tr>
               <th scope="row">Address</th>
               <td className="sp-profile-edit-field">
-                <div className="sp-personal-value"><span>Local</span>{field('localAddress')}</div>
-                <div className="sp-personal-value"><span>Permanent</span>{field('permanentAddress')}</div>
+                {editing ? <div className="sp-name-inputs">{field('localAddress')}{field('permanentAddress')}</div>
+                  : [value('localAddress', ''), value('permanentAddress', '')].filter(Boolean).join(', ') || '—'}
               </td>
             </tr>
             <tr><th scope="row">Qualification</th><td className="sp-profile-edit-field">{field('qualification', qualification)}</td></tr>
