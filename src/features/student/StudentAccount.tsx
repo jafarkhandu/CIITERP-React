@@ -1,12 +1,13 @@
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react';
 import { authService } from '@/core/auth/authService';
 import { useSession } from '@/core/auth/hooks';
 import { readTokenIdentity } from '@/core/auth/tokenIdentity';
 import { tokenService } from '@/core/services/tokenService';
 import { studentApi } from '@/api/studentApi';
+import { trainingCourseTopicApi, trainingTopicContentApi, type TrainingTopicContent } from '@/api/developerTrainingApi';
 import { apiErrorMessage, httpStatus } from '@/core/http/errors';
 import { downloadPremiumPaymentReceipt } from './paymentReceiptPdf';
 import { API_ORIGINS } from '@/core/config/api-services';
@@ -123,6 +124,30 @@ export default function StudentAccount() {
     registration: StudentRecord;
     rowsByCourse: Record<string, StudentRecord[]>;
   } | null>(null);
+  const [contentSelection, setContentSelection] = useState<{ courseId: number; name: string; owner: StudentRecord } | null>(null);
+  const [contentResult, setContentResult] = useState<{ selection: NonNullable<typeof contentSelection>; rows: TrainingTopicContent[]; error: string } | null>(null);
+  useEffect(() => {
+    if (!contentSelection || contentSelection.owner !== studentRecord) return;
+    let active = true;
+    const selection = contentSelection;
+    async function loadContent() {
+      try {
+        const mappings = await trainingCourseTopicApi.getByCourse(selection.courseId, true);
+        const topics = [...new Map(mappings.filter(item => !item.isDeleted).map(item => [item.topicId, item])).values()];
+        const rows: TrainingTopicContent[] = [];
+        for (const topic of topics) {
+          if (!active) return;
+          const items = await trainingTopicContentApi.getByTopic(topic.topicId);
+          rows.push(...items.filter(item => !item.isDeleted && item.topicId === topic.topicId).map(item => ({ ...item, topicName: item.topicName || topic.topicName })));
+        }
+        if (active) setContentResult({ selection, rows, error: '' });
+      } catch (error) {
+        if (active) setContentResult({ selection, rows: [], error: apiErrorMessage(error, 'Unable to load course content.') });
+      }
+    }
+    void loadContent();
+    return () => { active = false; };
+  }, [contentSelection, studentRecord]);
   const [expandedDetail, setExpandedDetail] = useState<string | null>(null);
   const [expandedAttendanceBatch, setExpandedAttendanceBatch] = useState<string | null>(null);
   const [invoiceDownloadingId, setInvoiceDownloadingId] = useState<number | null>(null);
@@ -661,9 +686,11 @@ export default function StudentAccount() {
           {activeSection === 'student-course' && (
             <div className="sp-section-page">
               
-              <section id="student-course" className="sp-panel">
+              <section id="student-course" className="sp-panel sp-record-panel">
+              <div className="sp-course-record-layout">
+                <div className="sp-record-pane">
               <h2>Courses ({courseRows.length})</h2>
-              {courseRows.length ? <div className="sp-stack">{courseRows.map((row, index) => {
+              {courseRows.length ? <table className="sp-record-table"><thead><tr><th>Course</th><th>Paid</th><th>Status</th><th>Actions</th></tr></thead><tbody>{courseRows.map((row, index) => {
                 const payments = nestedRows(row, 'payments', 'Payments');
                 const paid = payments.reduce((sum, payment) => sum + (Number(readField(payment, 'paymentAmount', 'payment_Amount')) || 0), 0);
                 const key = courseDetailKey(row, index);
@@ -671,12 +698,16 @@ export default function StudentAccount() {
                 const registrationId = Number(readField(row, 'registrationId', 'registration_Id'));
                 const detailsPending = expanded && paymentDetails === undefined && coursePaymentIds(row).length > 0 &&
                   Number.isInteger(registrationId) && registrationId > 0 && registrations.includes(row);
-                return <article className="sp-entry sp-student-detail-card" key={key}>
-                  <button type="button" className="sp-student-detail-toggle" aria-expanded={expanded} aria-controls={`detail-${key}`} onClick={() => toggleDetail(key)}>
-                    <span className="sp-student-detail-main"><strong>{display(readField(row, 'courseName', 'course_Name'))}</strong><small>Amount Paid: {currency(paid)}</small></span>
-                    <span className="sp-student-detail-actions"><span className="sp-student-status">{display(readField(row, 'currentStatus', 'current_Status', 'status'))}</span><i className={`bi bi-chevron-${expanded ? 'up' : 'down'}`} aria-hidden="true" /></span>
-                  </button>
-                  {expanded && <dl className="sp-student-detail-grid" id={`detail-${key}`}>
+                const courseId = Number(readField(row, 'courseId', 'course_Id'));
+                const name = display(readField(row, 'courseName', 'course_Name'));
+                return <Fragment key={key}>
+                  <tr><td>{name}</td><td>{currency(paid)}</td><td>{display(readField(row, 'currentStatus', 'current_Status', 'status'))}</td>
+                    <td><div className="sp-record-actions">
+                      <button type="button" aria-expanded={expanded} onClick={() => toggleDetail(key)}>View Details</button>
+                      <button type="button" disabled={!studentRecord || !Number.isSafeInteger(courseId) || courseId <= 0}
+                        onClick={() => { if (studentRecord) setContentSelection({ courseId, name, owner: studentRecord }); }}>View Content</button>
+                    </div></td></tr>
+                  {expanded && <tr><td colSpan={4}><dl className="sp-student-detail-grid" id={`detail-${key}`}>
                     <div><dt>Course ID</dt><dd>{display(readField(row, 'courseId', 'course_Id'))}</dd></div>
                     <div><dt>Registration code</dt><dd>{display(readField(row, 'registrationCode', 'registration_Code'))}</dd></div>
                     <div><dt>Registration date</dt><dd>{formatStudentDate(readField(row, 'registrationDate', 'registration_Date'))}</dd></div>
@@ -703,9 +734,22 @@ export default function StudentAccount() {
                         readField(row, 'remainingBalance', 'remaining_Balance');
                       return balance === null ? (detailsPending ? 'Loading…' : 'Not available') : currency(Number(balance));
                     })()}</dd></div>
-                  </dl>}
-                </article>;
-              })}</div> : <p className="sp-muted">No course records available from your student registration details.</p>}
+                  </dl></td></tr>}
+                </Fragment>;
+              })}</tbody></table> : <p className="sp-muted">No course records available from your student registration details.</p>}
+                </div>
+                <div className="sp-record-pane">
+                  <h2>Course Content</h2>
+                  {contentSelection && contentSelection.owner === studentRecord ? <>
+                    <p className="sp-muted">{contentSelection.name}</p>
+                    {contentResult?.selection !== contentSelection ? <p role="status">Loading content…</p>
+                      : contentResult.error ? <p role="alert">{contentResult.error}</p>
+                      : <table className="sp-record-table"><thead><tr><th>#</th><th>Topic</th><th>Content</th></tr></thead>
+                        <tbody>{contentResult.rows.length ? contentResult.rows.map((item, index) => <tr key={`${item.topicId}-${item.contentId}`}><td>{index + 1}</td><td>{item.topicName}</td><td>{item.contentName}</td></tr>)
+                          : <tr><td colSpan={3}>No content available.</td></tr>}</tbody></table>}
+                  </> : <p className="sp-muted">Select View Content to see the course syllabus.</p>}
+                </div>
+              </div>
             </section>
             </div>
           )}
@@ -802,10 +846,10 @@ export default function StudentAccount() {
           {activeSection === 'student-payments' && (
             <div className="sp-section-page">
               
-              <section id="student-payments" className="sp-panel">
+              <section id="student-payments" className="sp-panel sp-record-panel">
               <div className="sp-student-payment-summary"><div><span>Total Amount Paid</span><strong>{currency(totalPaid)}</strong></div><div><span>Payment entries</span><strong>{paymentRows.length}</strong></div></div>
               <h2>Payment history</h2>
-              {paymentRows.length ? <div className="sp-stack">{newestPayments.map((row, index) => {
+              {paymentRows.length ? <table className="sp-record-table"><thead><tr><th>Date</th><th>Course</th><th>Mode</th><th>Amount</th><th>Actions</th></tr></thead><tbody>{newestPayments.map((row, index) => {
                 const id = readField(row, 'paymentId', 'payment_Id');
                 const paymentRegistrationId = Number(readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId') ?? 0);
                 const registration = courseRows.find(course =>
@@ -820,36 +864,27 @@ export default function StudentAccount() {
                   Number.isSafeInteger(linkedRegistrationId) && linkedRegistrationId > 0;
                 const key = `payment-${String(id ?? index)}`;
                 const expanded = expandedDetail === key;
-                return <article className="sp-entry sp-student-detail-card" key={key}>
-                  <button type="button" className="sp-student-detail-toggle" aria-expanded={expanded} aria-controls={`detail-${key}`} onClick={() => toggleDetail(key)}>
-                    <span className="sp-student-detail-main"><strong>{registration ? display(readField(registration, 'courseName', 'course_Name')) : 'Course payment'}</strong><small>{formatStudentDate(readField(row, 'paymentDate', 'payment_Date'))}</small></span>
-                    <span className="sp-student-detail-actions"><strong>{currency(Number(readField(row, 'paymentAmount', 'payment_Amount')) || 0)}</strong><i className={`bi bi-chevron-${expanded ? 'up' : 'down'}`} aria-hidden="true" /></span>
-                  </button>
-                  {expanded && <dl className="sp-student-detail-grid" id={`detail-${key}`}>
+                return <Fragment key={key}>
+                  <tr>
+                    <td>{formatStudentDate(readField(row, 'paymentDate', 'payment_Date'))}</td>
+                    <td>{registration ? display(readField(registration, 'courseName', 'course_Name')) : 'Course payment'}</td>
+                    <td>{display(readField(row, 'paymentMode', 'payment_Mode'))}</td>
+                    <td>{currency(Number(readField(row, 'paymentAmount', 'payment_Amount')) || 0)}</td>
+                    <td><div className="sp-record-actions"><button type="button" aria-expanded={expanded} onClick={() => toggleDetail(key)}>View Details</button>
+                      {canDownloadInvoice && <button type="button" disabled={invoiceDownloadingId !== null} onClick={() => void downloadPaymentInvoice(paymentId, linkedRegistrationId, row, registration ?? null)}>{invoiceDownloadingId === paymentId ? 'Generating…' : 'Receipt PDF'}</button>}</div>
+                      {invoiceError?.paymentId === paymentId && <p role="alert">{invoiceError.message}</p>}
+                    </td>
+                  </tr>
+                  {expanded && <tr><td colSpan={5}><dl className="sp-student-detail-grid" id={`detail-${key}`}>
                     <div><dt>Payment ID</dt><dd>{display(id)}</dd></div>
                     <div><dt>Registration code</dt><dd>{display(registration ? readField(registration, 'registrationCode', 'registration_Code') : null)}</dd></div>
                     <div><dt>Payment date</dt><dd>{formatStudentDate(readField(row, 'paymentDate', 'payment_Date'))}</dd></div>
                     <div><dt>Payment mode</dt><dd>{display(readField(row, 'paymentMode', 'payment_Mode'))}</dd></div>
                     <div className="sp-student-detail-wide"><dt>Description</dt><dd>{display(readField(row, 'paymentDescription', 'payment_Description'))}</dd></div>
-                  </dl>}
-                  {expanded && (
-                    <div className="sp-student-invoice-actions">
-                      {canDownloadInvoice ? (
-                        <button type="button" className="sp-student-invoice-button"
-                          disabled={invoiceDownloadingId !== null}
-                          onClick={() => void downloadPaymentInvoice(paymentId, linkedRegistrationId, row, registration ?? null)}>
-                          <i className="bi bi-file-earmark-pdf" aria-hidden="true" />
-                          {invoiceDownloadingId === paymentId ? 'Generating…' : 'Download Receipt (PDF)'}
-                        </button>
-                      ) : <p className="sp-muted">Invoice is unavailable for this payment.</p>}
-                      {invoiceError?.paymentId === paymentId && (
-                        <p className="sp-muted sp-student-invoice-error" role="alert">{invoiceError.message}</p>
-                      )}
-                    </div>
-                  )}
-                </article>;
-              })}</div> : <p className="sp-muted">No payment records available from your registration details.</p>}
-              <p className="sp-muted">Attendance will appear when a student-scoped attendance API is available.</p>
+                  </dl></td></tr>}
+                </Fragment>;
+              })}</tbody></table> : <p className="sp-muted">No payment records available from your registration details.</p>}
+
             </section>
             </div>
           )}

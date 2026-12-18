@@ -1822,3 +1822,53 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-my-profile .sp-personal-t
 @media (max-width: 600px) {
   .ciit-student-public-shell .sp-my-profile .sp-personal-table th { width: 34%; }
 }
+
+/* Signed-in student course and payment records. */
+.ciit-student-public-shell .ciit-student-portal .sp-record-panel {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--ciit-surface);
+  box-shadow: none;
+}
+.ciit-student-public-shell .sp-course-record-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.ciit-student-public-shell .sp-record-pane { min-width: 0; }
+.ciit-student-public-shell .sp-record-panel h2 { font-size: 12px; margin: 0 0 10px; }
+.ciit-student-public-shell .sp-record-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  color: var(--ciit-text);
+}
+.ciit-student-public-shell .sp-record-table th,
+.ciit-student-public-shell .sp-record-table td {
+  border: 1px solid var(--ciit-border);
+  padding: 8px;
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.ciit-student-public-shell .sp-record-table th { background: #eef3f9; color: #334155; font-weight: 650; }
+html[data-theme="dark"] .ciit-student-public-shell .sp-record-panel { background: #112033; }
+html[data-theme="dark"] .ciit-student-public-shell .sp-record-table th { background: #20334b; color: #e2e8f0; }
+.ciit-student-public-shell .sp-record-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.ciit-student-public-shell .sp-record-actions button {
+  border: 1px solid var(--ciit-border);
+  border-radius: 5px;
+  padding: 5px 8px;
+  background: var(--ciit-surface);
+  color: var(--ciit-text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.ciit-student-public-shell .sp-record-actions button:not(:disabled):hover { background: #2459a4; color: white; }
+.ciit-student-public-shell .sp-record-actions button:disabled { opacity: .55; }
+.ciit-student-public-shell .sp-record-panel .sp-student-payment-summary { margin-bottom: 14px; }
+html[data-theme="dark"] .ciit-student-public-shell .sp-record-panel .sp-student-payment-summary > div { background: #192b40; }
+@media (max-width: 1100px) {
+  .ciit-student-public-shell .sp-course-record-layout { grid-template-columns: minmax(0, 1fr); }
+}
