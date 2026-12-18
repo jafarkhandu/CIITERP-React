@@ -1684,3 +1684,36 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-dashboard-dock .sp-mosaic
 @media (prefers-reduced-motion: reduce) {
   .sp-dashboard-dock .sp-dock-tabs button { transition: none; }
 }
+
+/* Student profile and password tables, scoped to the signed-in portal. */
+.ciit-student-public-shell .sp-account-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 11px;
+  color: var(--ciit-text);
+}
+.ciit-student-public-shell .sp-account-table th,
+.ciit-student-public-shell .sp-account-table td {
+  padding: 8px 12px;
+  border: 1px solid var(--ciit-border);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.ciit-student-public-shell .sp-account-table th {
+  width: 28%;
+  background: var(--ciit-surface);
+  font-weight: 650;
+}
+.ciit-student-public-shell .sp-account-table td > div + div {
+  margin-top: 4px;
+}
+.ciit-student-public-shell .sp-account-table td.sp-profile-edit-field {
+  display: table-cell;
+}
+@media (max-width: 600px) {
+  .ciit-student-public-shell .sp-account-table th { width: 36%; }
+  .ciit-student-public-shell .sp-account-table th,
+  .ciit-student-public-shell .sp-account-table td { padding: 7px; }
+}

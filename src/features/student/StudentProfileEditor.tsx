@@ -19,8 +19,8 @@ interface Props {
 }
 
 const fields: { key: EditableField; label: string; type?: string; required?: boolean }[] = [
-  { key: 'studentName', label: 'First name', required: true },
-  { key: 'lastName', label: 'Last name' },
+  { key: 'studentName', label: 'Student Name', required: true },
+  { key: 'lastName', label: 'Surname' },
   { key: 'emailAddress', label: 'Email address', type: 'email', required: true },
   { key: 'mobileNumber', label: 'Mobile number', type: 'tel', required: true },
   { key: 'whatsappNumber', label: 'WhatsApp number', type: 'tel' },
@@ -157,17 +157,23 @@ export default function StudentProfileEditor({ studentId, profile, registration,
     ) : (
       <form className="sp-profile-edit-form" onSubmit={(event) => void submit(event)}>
         <p className="sp-muted">Your student ID, branch and Aadhaar document are kept unchanged.</p>
-        <div className="sp-profile-edit-grid">
-          {fields.map(field => <label key={field.key} className="sp-profile-edit-field">
-            <span>{field.label}</span>
+        <table className="sp-account-table" aria-label="Edit profile"><tbody>
+          {fields.filter(field => field.key !== 'lastName').map(field => <tr key={field.key}>
+            <th scope="row"><label htmlFor={`sp-edit-${field.key}`}>{field.label}</label></th>
+            <td className="sp-profile-edit-field">
             {field.key === 'localAddress' || field.key === 'permanentAddress'
-              ? <textarea value={draft?.[field.key] ?? ''} maxLength={500} rows={2}
+              ? <textarea id={`sp-edit-${field.key}`} value={draft?.[field.key] ?? ''} maxLength={500} rows={2}
                   onChange={event => setDraft(current => current ? { ...current, [field.key]: event.target.value } : current)} />
-              : <input type={field.type ?? 'text'} value={draft?.[field.key] ?? ''}
+              : <input id={`sp-edit-${field.key}`} type={field.type ?? 'text'} value={draft?.[field.key] ?? ''}
                   required={field.required} maxLength={field.type === 'tel' ? 16 : 150}
                   onChange={event => setDraft(current => current ? { ...current, [field.key]: event.target.value } : current)} />}
-          </label>)}
-        </div>
+              {field.key === 'studentName' && (
+                <input aria-label="Surname" placeholder="Surname" value={draft?.lastName ?? ''} maxLength={150}
+                  onChange={event => setDraft(current => current ? { ...current, lastName: event.target.value } : current)} />
+              )}
+            </td>
+          </tr>)}
+        </tbody></table>
         <div className="sp-profile-edit-actions">
           <button type="submit" className="sp-profile-edit-button" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
           <button type="button" className="sp-profile-cancel-button" onClick={() => { setEditing(false); setDraft(null); setMessage(''); }} disabled={saving}>Cancel</button>

@@ -54,9 +54,11 @@ export default function StudentChangePassword() {
       <p className="sp-muted">Update your student account password securely.</p>
       {editing ? (
         <form className="sp-profile-edit-form" onSubmit={submit} noValidate>
-          <div className="sp-profile-edit-grid">
-            <div className="sp-profile-edit-field">
-              <label htmlFor="sp-password-current">Current Password</label>
+          <table className="sp-account-table" aria-label="Change password">
+            <tbody>
+            <tr>
+              <th scope="row"><label htmlFor="sp-password-current">Current Password</label></th>
+              <td><div className="sp-profile-edit-field">
               <div className="sp-password-input">
                 <input id="sp-password-current" type={visible.current ? 'text' : 'password'}
                   autoComplete="current-password" value={currentPassword}
@@ -68,9 +70,11 @@ export default function StudentChangePassword() {
                   <i className={visible.current ? 'bi bi-eye-slash' : 'bi bi-eye'} aria-hidden="true" />
                 </button>
               </div>
-            </div>
-            <div className="sp-profile-edit-field">
-              <label htmlFor="sp-password-next">New Password</label>
+              </div></td>
+            </tr>
+            <tr>
+              <th scope="row"><label htmlFor="sp-password-next">New Password</label></th>
+              <td><div className="sp-profile-edit-field">
               <div className="sp-password-input">
                 <input id="sp-password-next" type={visible.next ? 'text' : 'password'}
                   autoComplete="new-password" value={newPassword}
@@ -82,9 +86,11 @@ export default function StudentChangePassword() {
                   <i className={visible.next ? 'bi bi-eye-slash' : 'bi bi-eye'} aria-hidden="true" />
                 </button>
               </div>
-            </div>
-            <div className="sp-profile-edit-field">
-              <label htmlFor="sp-password-confirm">Confirm New Password</label>
+              </div></td>
+            </tr>
+            <tr>
+              <th scope="row"><label htmlFor="sp-password-confirm">Confirm New Password</label></th>
+              <td><div className="sp-profile-edit-field">
               <div className="sp-password-input">
                 <input id="sp-password-confirm" type={visible.confirm ? 'text' : 'password'}
                   autoComplete="new-password" value={confirmPassword}
@@ -96,8 +102,10 @@ export default function StudentChangePassword() {
                   <i className={visible.confirm ? 'bi bi-eye-slash' : 'bi bi-eye'} aria-hidden="true" />
                 </button>
               </div>
-            </div>
-          </div>
+              </div></td>
+            </tr>
+            </tbody>
+          </table>
           {error && <div className="alert alert-danger mb-0" role="alert">{error}</div>}
           <div className="sp-profile-edit-actions">
             <button type="submit" className="sp-profile-edit-button" disabled={saving}>

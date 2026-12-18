@@ -629,14 +629,27 @@ export default function StudentAccount() {
                 </div>
                 <div className="sp-profile-divider" aria-hidden="true" />
                 <h2 id="sp-profile-details-title" className="sp-profile-details-title">Personal Details</h2>
-                <dl className="sp-details sp-profile-details">
-                  <div><dt>Student code</dt><dd>{display(studentCode)}</dd></div>
-                  <div><dt>Full name</dt><dd>{studentName}</dd></div>
-                  <div><dt>Email</dt><dd>{display(readField(studentDetails, 'emailAddress', 'email_Address') || readField(studentRecord, 'emailAddress', 'email_Address') || identity.email || session.email)}</dd></div>
-                  <div><dt>Mobile number</dt><dd>{display(readField(studentDetails, 'mobileNumber', 'mobile_Number') ?? readField(studentRecord, 'mobileNumber', 'mobile_Number'))}</dd></div>
-                  <div><dt>Qualification</dt><dd>{display(qualification)}</dd></div>
-                  <div><dt>Branch</dt><dd>{display(readField(studentRecord, 'branchName', 'branch_Name'))}</dd></div>
-                </dl>
+                <table className="sp-account-table" aria-labelledby="sp-profile-details-title">
+                  <tbody>
+                    <tr><th scope="row">Student Code</th><td>{display(studentCode)}</td></tr>
+                    <tr><th scope="row">Student Name</th><td>{[studentName, readField(studentDetails, 'lastName', 'last_Name', 'LastName') ?? readField(studentRecord, 'lastName', 'last_Name', 'LastName')].filter(Boolean).join(' ')}</td></tr>
+                    <tr><th scope="row">Contact</th><td>
+                      <div>Mobile: {display(readField(studentDetails, 'mobileNumber', 'mobile_Number') ?? readField(studentRecord, 'mobileNumber', 'mobile_Number'))}</div>
+                      <div>WhatsApp: {display(readField(studentDetails, 'whatsappNumber', 'whatsapp_Number', 'WhatsAppNumber') ?? readField(studentRecord, 'whatsappNumber', 'whatsapp_Number', 'WhatsAppNumber'))}</div>
+                    </td></tr>
+                    <tr><th scope="row">Email</th><td>{display(readField(studentDetails, 'emailAddress', 'email_Address') || readField(studentRecord, 'emailAddress', 'email_Address') || identity.email || session.email)}</td></tr>
+                    <tr><th scope="row">Parent Info</th><td>
+                      <div>Name: {display(readField(studentDetails, 'parentName', 'parent_Name', 'ParentName') ?? readField(studentRecord, 'parentName', 'parent_Name', 'ParentName'))}</div>
+                      <div>Contact: {display(readField(studentDetails, 'parentNumber', 'parent_Number', 'ParentNumber') ?? readField(studentRecord, 'parentNumber', 'parent_Number', 'ParentNumber'))}</div>
+                    </td></tr>
+                    <tr><th scope="row">Address</th><td>
+                      <div>Local: {display(readField(studentDetails, 'localAddress', 'local_Address', 'LocalAddress') ?? readField(studentRecord, 'localAddress', 'local_Address', 'LocalAddress'))}</div>
+                      <div>Permanent: {display(readField(studentDetails, 'permanentAddress', 'permanent_Address', 'PermanentAddress') ?? readField(studentRecord, 'permanentAddress', 'permanent_Address', 'PermanentAddress'))}</div>
+                    </td></tr>
+                    <tr><th scope="row">Qualification</th><td>{display(qualification)}</td></tr>
+                    <tr><th scope="row">Branch</th><td>{display(readField(studentRecord, 'branchName', 'branch_Name'))}</td></tr>
+                  </tbody>
+                </table>
                 <StudentProfileEditor
                   studentId={studentId}
                   profile={studentDetails}
