@@ -1872,3 +1872,94 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-record-panel .sp-student-
 @media (max-width: 1100px) {
   .ciit-student-public-shell .sp-course-record-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Course records: solid surfaces and visible cell boundaries in both themes. */
+.ciit-student-public-shell #student-course.sp-record-panel {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 14px;
+}
+.ciit-student-public-shell #student-course .sp-course-record-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ciit-student-public-shell #student-course .sp-course-table-wrap {
+  overflow-x: auto;
+}
+.ciit-student-public-shell #student-course .sp-record-table {
+  background: #ffffff;
+  color: #24364b;
+  border: 1px solid #b8c5d4;
+  table-layout: auto;
+}
+.ciit-student-public-shell #student-course .sp-record-table th,
+.ciit-student-public-shell #student-course .sp-record-table td {
+  border: 1px solid #b8c5d4;
+  padding: 8px 12px;
+  line-height: 1.5;
+  overflow-wrap: normal;
+}
+.ciit-student-public-shell #student-course .sp-record-table th {
+  background: #e4edf7;
+  color: #233b55;
+}
+.ciit-student-public-shell #student-course .sp-course-list tbody tr:nth-child(even) td {
+  background: #f3f6fa;
+}
+.ciit-student-public-shell #student-course .sp-course-list th:not(:first-child),
+.ciit-student-public-shell #student-course .sp-course-list td:not(:first-child) {
+  width: 1%;
+  white-space: nowrap;
+}
+.ciit-student-public-shell #student-course .sp-course-list td:nth-child(2) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ciit-student-public-shell #student-course .sp-course-view {
+  border: 1px solid #4679b9;
+  border-radius: 4px;
+  background: transparent;
+  color: #2459a4;
+  padding: 5px 9px;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ciit-student-public-shell #student-course .sp-course-view:hover,
+.ciit-student-public-shell #student-course .sp-course-view[aria-expanded="true"] {
+  background: #2459a4;
+  color: #fff;
+}
+.ciit-student-public-shell #student-course .sp-course-detail {
+  margin-top: 18px;
+  max-width: 640px;
+}
+.ciit-student-public-shell #student-course .sp-course-detail-table th {
+  width: 38%;
+}
+html[data-theme="dark"] .ciit-student-public-shell #student-course.sp-record-panel {
+  background: #112033;
+  border-color: #40546c;
+}
+html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-record-table {
+  color: #e2e8f0;
+  background: #132235;
+  border-color: #40546c;
+}
+html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-record-table th,
+html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-record-table td {
+  border-color: #40546c;
+}
+html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-record-table th {
+  background: #243950;
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-course-list tbody tr:nth-child(even) td {
+  background: #192a3e;
+}
+html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-course-view {
+  color: #a8ceff;
+}
+html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-course-view[aria-expanded="true"],
+html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-course-view:hover {
+  color: #fff;
+}
