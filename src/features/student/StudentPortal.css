@@ -1874,47 +1874,47 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-record-panel .sp-student-
 }
 
 /* Course records: solid surfaces and visible cell boundaries in both themes. */
-.ciit-student-public-shell #student-course.sp-record-panel {
+.ciit-student-public-shell :is(#student-course, #student-payments).sp-record-panel {
   background: #ffffff;
   border: 1px solid #cbd5e1;
   padding: 14px;
 }
-.ciit-student-public-shell #student-course .sp-course-record-layout {
-  grid-template-columns: minmax(0, 1fr);
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-record-layout {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
-.ciit-student-public-shell #student-course .sp-course-table-wrap {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-table-wrap {
   overflow-x: auto;
 }
-.ciit-student-public-shell #student-course .sp-record-table {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table {
   background: #ffffff;
   color: #24364b;
   border: 1px solid #b8c5d4;
   table-layout: auto;
 }
-.ciit-student-public-shell #student-course .sp-record-table th,
-.ciit-student-public-shell #student-course .sp-record-table td {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table th,
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table td {
   border: 1px solid #b8c5d4;
   padding: 8px 12px;
   line-height: 1.5;
   overflow-wrap: normal;
 }
-.ciit-student-public-shell #student-course .sp-record-table th {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table th {
   background: #e4edf7;
   color: #233b55;
 }
-.ciit-student-public-shell #student-course .sp-course-list tbody tr:nth-child(even) td {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-list tbody tr:nth-child(even) td {
   background: #f3f6fa;
 }
-.ciit-student-public-shell #student-course .sp-course-list th:not(:first-child),
-.ciit-student-public-shell #student-course .sp-course-list td:not(:first-child) {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-list th:not(:first-child),
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-list td:not(:first-child) {
   width: 1%;
   white-space: nowrap;
 }
-.ciit-student-public-shell #student-course .sp-course-list td:nth-child(2) {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-list td:nth-child(2) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.ciit-student-public-shell #student-course .sp-course-view {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-view {
   border: 1px solid #4679b9;
   border-radius: 4px;
   background: transparent;
@@ -1924,42 +1924,87 @@ html[data-theme="dark"] .ciit-student-public-shell .sp-record-panel .sp-student-
   white-space: nowrap;
   cursor: pointer;
 }
-.ciit-student-public-shell #student-course .sp-course-view:hover,
-.ciit-student-public-shell #student-course .sp-course-view[aria-expanded="true"] {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-view:hover,
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-view[aria-expanded="true"] {
   background: #2459a4;
   color: #fff;
 }
-.ciit-student-public-shell #student-course .sp-course-detail {
-  margin-top: 18px;
-  max-width: 640px;
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-detail {
+  margin-top: 0;
+  max-width: none;
 }
-.ciit-student-public-shell #student-course .sp-course-detail-table th {
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-detail-table th {
   width: 38%;
 }
-html[data-theme="dark"] .ciit-student-public-shell #student-course.sp-record-panel {
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments).sp-record-panel {
   background: #112033;
   border-color: #40546c;
 }
-html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-record-table {
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table {
   color: #e2e8f0;
   background: #132235;
   border-color: #40546c;
 }
-html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-record-table th,
-html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-record-table td {
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table th,
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table td {
   border-color: #40546c;
 }
-html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-record-table th {
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table th {
   background: #243950;
   color: #f1f5f9;
 }
-html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-course-list tbody tr:nth-child(even) td {
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-list tbody tr:nth-child(even) td {
   background: #192a3e;
 }
-html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-course-view {
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-view {
   color: #a8ceff;
 }
-html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-course-view[aria-expanded="true"],
-html[data-theme="dark"] .ciit-student-public-shell #student-course .sp-course-view:hover {
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-view[aria-expanded="true"],
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-course-view:hover {
   color: #fff;
+}
+
+/* Independent master and detail tables; stack only on narrow content areas. */
+.ciit-student-public-shell #student-payments .sp-payment-record-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.ciit-student-public-shell :is(#student-course, #student-payments) {
+  container-type: inline-size;
+}
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-detail-pane {
+  min-width: 0;
+}
+.ciit-student-public-shell #student-payments .sp-payment-list th,
+.ciit-student-public-shell #student-payments .sp-payment-list td {
+  padding: 6px 7px;
+}
+.ciit-student-public-shell #student-payments .sp-payment-list td:not(:nth-child(2)),
+.ciit-student-public-shell #student-payments .sp-payment-list th:not(:nth-child(2)) {
+  white-space: nowrap;
+  width: 1%;
+}
+.ciit-student-public-shell #student-payments .sp-payment-list td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+.ciit-student-public-shell #student-payments .sp-payment-list .sp-record-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ciit-student-public-shell #student-payments .sp-payment-detail-table th {
+  width: 38%;
+}
+.ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table tr.is-selected td {
+  background: #dceaff;
+}
+html[data-theme="dark"] .ciit-student-public-shell :is(#student-course, #student-payments) .sp-record-table tr.is-selected td {
+  background: #244264;
+}
+@container (max-width: 760px) {
+  .ciit-student-public-shell #student-course .sp-course-record-layout,
+  .ciit-student-public-shell #student-payments .sp-payment-record-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

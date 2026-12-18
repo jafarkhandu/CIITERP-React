@@ -1,7 +1,7 @@
 import { useAutoDismissMessage } from '@/core/notifications/useAutoDismissMessage';
 import { AutoDismissAlert } from '@/components/AutoDismissAlert';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react';
 import { authService } from '@/core/auth/authService';
 import { useSession } from '@/core/auth/hooks';
 import { readTokenIdentity } from '@/core/auth/tokenIdentity';
@@ -688,6 +688,9 @@ export default function StudentAccount() {
                         </table>
                       </div>
                     ) : <p className="sp-muted">No course records available from your student registration details.</p>}
+                  </div>
+                  <div className="sp-record-pane sp-detail-pane">
+                    {courseRows.some((row, index) => courseDetailKey(row, index) === expandedDetail) ? null : <p className="sp-muted">Select View Details to see course information.</p>}
                     {courseRows.map((row, index) => {
                 const payments = nestedRows(row, 'payments', 'Payments');
                 const paid = payments.reduce((sum, payment) => sum + (Number(readField(payment, 'paymentAmount', 'payment_Amount')) || 0), 0);
@@ -832,8 +835,15 @@ export default function StudentAccount() {
               
               <section id="student-payments" className="sp-panel sp-record-panel">
               <div className="sp-student-payment-summary"><div><span>Total Amount Paid</span><strong>{currency(totalPaid)}</strong></div><div><span>Payment entries</span><strong>{paymentRows.length}</strong></div></div>
-              <h2>Payment history</h2>
-              {paymentRows.length ? <table className="sp-record-table"><thead><tr><th>Date</th><th>Course</th><th>Mode</th><th>Amount</th><th>Actions</th></tr></thead><tbody>{newestPayments.map((row, index) => {
+              <div className="sp-payment-record-layout">
+                <div className="sp-record-pane">
+                  <h2>Payment history</h2>
+                  {paymentRows.length ? (
+                    <div className="sp-course-table-wrap">
+                      <table className="sp-record-table sp-payment-list">
+                        <thead><tr><th>Date</th><th>Course</th><th>Mode</th><th>Amount</th><th>Actions</th></tr></thead>
+                        <tbody>
+                          {newestPayments.map((row, index) => {
                 const id = readField(row, 'paymentId', 'payment_Id');
                 const paymentRegistrationId = Number(readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId') ?? 0);
                 const registration = courseRows.find(course =>
@@ -848,8 +858,8 @@ export default function StudentAccount() {
                   Number.isSafeInteger(linkedRegistrationId) && linkedRegistrationId > 0;
                 const key = `payment-${String(id ?? index)}`;
                 const expanded = expandedDetail === key;
-                return <Fragment key={key}>
-                  <tr>
+                            return (
+                  <tr key={key} className={expanded ? 'is-selected' : undefined}>
                     <td>{formatStudentDate(readField(row, 'paymentDate', 'payment_Date'))}</td>
                     <td>{registration ? display(readField(registration, 'courseName', 'course_Name')) : 'Course payment'}</td>
                     <td>{display(readField(row, 'paymentMode', 'payment_Mode'))}</td>
@@ -859,15 +869,43 @@ export default function StudentAccount() {
                       {invoiceError?.paymentId === paymentId && <p role="alert">{invoiceError.message}</p>}
                     </td>
                   </tr>
-                  {expanded && <tr><td colSpan={5}><dl className="sp-student-detail-grid" id={`detail-${key}`}>
-                    <div><dt>Payment ID</dt><dd>{display(id)}</dd></div>
-                    <div><dt>Registration code</dt><dd>{display(registration ? readField(registration, 'registrationCode', 'registration_Code') : null)}</dd></div>
-                    <div><dt>Payment date</dt><dd>{formatStudentDate(readField(row, 'paymentDate', 'payment_Date'))}</dd></div>
-                    <div><dt>Payment mode</dt><dd>{display(readField(row, 'paymentMode', 'payment_Mode'))}</dd></div>
-                    <div className="sp-student-detail-wide"><dt>Description</dt><dd>{display(readField(row, 'paymentDescription', 'payment_Description'))}</dd></div>
-                  </dl></td></tr>}
-                </Fragment>;
-              })}</tbody></table> : <p className="sp-muted">No payment records available from your registration details.</p>}
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : <p className="sp-muted">No payment records available from your registration details.</p>}
+                </div>
+                <div className="sp-record-pane sp-detail-pane">
+                  <h2>Payment Details</h2>
+                  {newestPayments.some((row, index) => expandedDetail === `payment-${String(readField(row, 'paymentId', 'payment_Id') ?? index)}`) ? null : <p className="sp-muted">Select View Details to see payment information.</p>}
+                  {newestPayments.map((row, index) => {
+                const id = readField(row, 'paymentId', 'payment_Id');
+                const paymentRegistrationId = Number(readField(row, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId') ?? 0);
+                const registration = courseRows.find(course =>
+                  nestedRows(course, 'payments', 'Payments').some(payment =>
+                    String(readField(payment, 'paymentId', 'payment_Id', 'payment_id', 'PaymentId')) === String(id),
+                  ) || (paymentRegistrationId > 0 &&
+                    Number(readField(course, 'registrationId', 'registration_Id', 'registration_id', 'RegistrationId')) === paymentRegistrationId),
+                );
+                    const key = `payment-${String(id ?? index)}`;
+                    if (expandedDetail !== key) return null;
+                    return (
+                      <table key={key} className="sp-record-table sp-payment-detail-table">
+                        <tbody>
+                    <tr><th scope="row">Payment ID</th><td>{display(id)}</td></tr>
+                    <tr><th scope="row">Registration code</th><td>{display(registration ? readField(registration, 'registrationCode', 'registration_Code') : null)}</td></tr>
+                    <tr><th scope="row">Payment date</th><td>{formatStudentDate(readField(row, 'paymentDate', 'payment_Date'))}</td></tr>
+                    <tr><th scope="row">Payment mode</th><td>{display(readField(row, 'paymentMode', 'payment_Mode'))}</td></tr>
+                    <tr><th scope="row">Description</th><td>{display(readField(row, 'paymentDescription', 'payment_Description'))}</td></tr>
+                          <tr><th scope="row">Course</th><td>{registration ? display(readField(registration, 'courseName', 'course_Name')) : 'Course payment'}</td></tr>
+                          <tr><th scope="row">Amount</th><td>{currency(Number(readField(row, 'paymentAmount', 'payment_Amount')) || 0)}</td></tr>
+                        </tbody>
+                      </table>
+                    );
+                  })}
+                </div>
+              </div>
 
             </section>
             </div>
